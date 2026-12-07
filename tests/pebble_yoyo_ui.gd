@@ -11,7 +11,7 @@ func run() -> void:
 	root.add_child(touch)
 	await process_frame
 	check(touch.ACTIONS.has(&"use_equipment"), "equipment action exists")
-	var actor := {"id":"player", "accessory_id":"pebble-yoyo", "state":"IDLE", "equipment_phase":"idle", "equipment_cooldown_ticks":0, "on_floor":true}
+	var actor := {"id":"player", "accessory_id":"pebble-yoyo", "state":"IDLE", "equipment_phase":"idle", "equipment_gauge":20, "equipment_charge_cost":10, "on_floor":true}
 	for width: int in [1280,1600]:
 		root.size = Vector2i(width,720)
 		await process_frame
@@ -30,15 +30,16 @@ func run() -> void:
 	var before := snapshot.duplicate(true)
 	touch.update_snapshot(snapshot)
 	check(touch._status_labels[&"use_equipment"].text == "준비" and not touch._is_action_unready(&"use_equipment"), "equipped ready status")
+	check(touch._charge_bars[&"use_equipment"].units == 20 and touch._charge_bars[&"use_equipment"].slots == 2, "two full equipment slots displayed")
 	check(snapshot == before, "UI cannot mutate source snapshot")
-	actor.equipment_cooldown_ticks = 600
+	actor.equipment_gauge = 9
 	touch.update_snapshot(snapshot)
-	check(touch._status_labels[&"use_equipment"].text == "10.0초" and touch._is_action_unready(&"use_equipment"), "cooldown uses server ticks")
+	check(touch._status_labels[&"use_equipment"].text == "충전 중" and touch._is_action_unready(&"use_equipment"), "partial charge is unavailable")
 	actor.equipment_phase = "extend"
 	touch.update_snapshot(snapshot)
 	check(touch._status_labels[&"use_equipment"].text == "사용 중" and touch._is_action_unready(&"jump"), "casting label and other action locks")
 	actor.equipment_phase = "idle"
-	actor.equipment_cooldown_ticks = 0
+	actor.equipment_gauge = 20
 	actor.accessory_id = ""
 	touch.update_snapshot(snapshot)
 	check(touch._status_labels[&"use_equipment"].text == "미장착" and touch._is_action_unready(&"use_equipment"), "unequipped distinct from ready")

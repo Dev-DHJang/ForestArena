@@ -33,7 +33,7 @@
     "ultimate",
     "charge"
   ],
-  "lan_protocol_version": 5,
+  "lan_protocol_version": 6,
   "rules_v5_optional_fields": {
     "hitstun_multiplier": "int > 0; default1, current2; applies after weight and original clamp",
     "landing_down_ticks": "int > 0; default18, current36",
@@ -93,7 +93,10 @@
     "accessory_id": "string",
     "equipment_ability_id": "string",
     "equipment_reach": "float",
-    "equipment_cooldown_ticks": "int >= 0",
+    "special_gauge": "int 0..20; one use costs 10",
+    "equipment_gauge": "int 0..equipment_charge_cost * equipment_charge_count",
+    "equipment_charge_cost": "positive integer when equipped, zero otherwise",
+    "equipment_charge_count": "positive integer when equipped, zero otherwise",
     "equipment_phase": "idle/startup/extend/return/recovery",
     "equipment_tick": "int >= 0; whole action elapsed",
     "equipment_phase_tick": "int >= 0; 0-based per phase, including early return",

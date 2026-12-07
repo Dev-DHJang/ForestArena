@@ -139,6 +139,7 @@ func configure_profile(profile: RuntimeCombatProfile) -> bool:
 	combo_count = profile.move_set.combo_count
 	air_jumps_remaining = _stats().air_jump_count
 	runtime_state.reset(_stats().max_hp, 3, 100.0)
+	_refill_stock_gauges()
 	_stop_equipment()
 	equipment_activation_serial = 0
 	_late_combo_from = null
@@ -162,6 +163,7 @@ func reset_for_match(rules: CombatRules) -> void:
 	if runtime_profile == null:
 		return
 	runtime_state.reset(_stats().max_hp, rules.stocks_per_fighter, rules.guard_max_durability)
+	_refill_stock_gauges()
 	_stop_equipment()
 	equipment_activation_serial = 0
 	attack_restart_lock_ticks = 0
@@ -248,7 +250,7 @@ func consume_intent(intent: CombatIntent, rules: CombatRules) -> void:
 		return
 	var next := _select_attack(intent)
 	if next == null: return
-	if next.action_id == &"attack_special" and runtime_state.special_cooldown_ticks > 0: return
+	if next.action_id == &"attack_special" and not _can_use_special(): return
 	_start_attack(next, intent.direction, rules)
 
 
@@ -310,7 +312,6 @@ func step_tick(rules: CombatRules) -> void:
 	if invulnerability_ticks > 0:
 		invulnerability_ticks -= 1
 	if runtime_state.special_cooldown_ticks > 0: runtime_state.special_cooldown_ticks -= 1
-	if runtime_state.equipment_cooldown_ticks > 0: runtime_state.equipment_cooldown_ticks -= 1
 	if state == State.EQUIPMENT:
 		velocity.x = 0.0
 		_apply_gravity(rules)
@@ -545,7 +546,10 @@ func snapshot() -> Dictionary:
 		"accessory_id": "" if runtime_profile == null else String(runtime_profile.accessory_id),
 		"equipment_ability_id": "" if equipment_ability() == null else String(equipment_ability().ability_id),
 		"equipment_reach": 0.0 if equipment_ability() == null else equipment_ability().reach,
-		"equipment_cooldown_ticks": runtime_state.equipment_cooldown_ticks,
+		"equipment_gauge": runtime_state.equipment_gauge,
+		"equipment_charge_cost": 0 if equipment_ability() == null else equipment_ability().attacks_per_charge,
+		"equipment_charge_count": 0 if equipment_ability() == null else equipment_ability().charges_per_stock,
+		"special_gauge": runtime_state.special_gauge,
 		"equipment_phase": equipment_phase, "equipment_tick": equipment_tick, "equipment_phase_tick": equipment_phase_tick,
 		"equipment_facing": equipment_facing,
 		"equipment_position": {"x": snappedf(equipment_position.x, 0.001), "y": snappedf(equipment_position.y, 0.001)},
@@ -588,7 +592,9 @@ func apply_network_snapshot(value: Dictionary) -> void:
 	up_special_available = bool(value.get("up_special", up_special_available))
 	runtime_state.guard_durability = float(value.get("guard_durability", runtime_state.guard_durability))
 	runtime_state.special_cooldown_ticks = int(value.get("special_cooldown_ticks", runtime_state.special_cooldown_ticks))
-	runtime_state.equipment_cooldown_ticks = maxi(0, int(value.get("equipment_cooldown_ticks", 0)))
+	var capacity := int(value.get("equipment_charge_cost", 0)) * int(value.get("equipment_charge_count", 0))
+	runtime_state.equipment_gauge = clampi(int(value.get("equipment_gauge", 0)), 0, maxi(0, capacity))
+	runtime_state.special_gauge = clampi(int(value.get("special_gauge", 0)), 0, RuntimeCombatState.SPECIAL_CAPACITY)
 	equipment_phase = String(value.get("equipment_phase", "idle"))
 	if equipment_phase not in ["idle", "startup", "extend", "return", "recovery"]: equipment_phase = "idle"
 	equipment_tick = maxi(0, int(value.get("equipment_tick", 0)))
@@ -736,7 +742,14 @@ func _start_attack(next: AttackData, direction: CombatIntent.Direction, rules: C
 		velocity += next.self_impulse
 	# The optional argument preserves existing test and tool callers. Match authority
 	# always supplies its rules; the fallback is only the contract default.
-	if next.action_id == &"attack_special": runtime_state.special_cooldown_ticks = rules.special_cooldown_ticks if rules != null else 45
+	if next.action_id == &"attack_special":
+		if _simplified_combat: runtime_state.special_gauge -= RuntimeCombatState.SPECIAL_COST
+		else: runtime_state.special_cooldown_ticks = rules.special_cooldown_ticks if rules != null else 45
+	elif next.action_id in [&"attack_light", &"attack_heavy"]:
+		runtime_state.special_gauge = mini(RuntimeCombatState.SPECIAL_CAPACITY, runtime_state.special_gauge + 1)
+		var ability := equipment_ability()
+		if ability != null:
+			runtime_state.equipment_gauge = mini(ability.gauge_capacity(), runtime_state.equipment_gauge + 1)
 	state = State.ATTACK_STARTUP
 	var direction_name := "neutral"
 	if next.input_direction == AttackData.InputDirection.UP: direction_name = "up"
@@ -808,7 +821,19 @@ func _apply_gravity(rules: CombatRules) -> void:
 		velocity.y = minf(velocity.y + _stats().gravity / float(rules.physics_ticks_per_second), rules.max_fall_speed)
 
 
+func _can_use_special() -> bool:
+	if _simplified_combat: return runtime_state.special_gauge >= RuntimeCombatState.SPECIAL_COST
+	return runtime_state.special_cooldown_ticks <= 0
+
+
+func _refill_stock_gauges() -> void:
+	runtime_state.special_gauge = RuntimeCombatState.SPECIAL_CAPACITY
+	var ability := equipment_ability()
+	runtime_state.equipment_gauge = ability.gauge_capacity() if ability != null else 0
+
+
 func _respawn(rules: CombatRules) -> void:
+	_refill_stock_gauges()
 	_reset_ring_out_status()
 	_reset_air_status()
 	_clear_attack_travel()
@@ -865,7 +890,7 @@ func _try_cancel(intent: CombatIntent, rules: CombatRules) -> bool:
 			if not is_on_floor() or _horizontal_input() == 0: return false
 		CancelRuleData.Kind.SPECIAL:
 			next = _select_attack(intent)
-			if next == null or runtime_state.special_cooldown_ticks > 0: return false
+			if next == null or not _can_use_special(): return false
 		CancelRuleData.Kind.ULTIMATE:
 			if runtime_state.ultimate_gauge < rules.ultimate_gauge_max or runtime_state.ultimate_used_this_stock: return false
 			var context := AttackData.ActivationContext.GROUND if is_on_floor() else AttackData.ActivationContext.AIR
@@ -1190,7 +1215,7 @@ func equipment_origin() -> Vector2:
 
 func _try_equipment(direction := CombatIntent.Direction.NEUTRAL) -> void:
 	var ability := equipment_ability()
-	if ability == null or runtime_state.equipment_cooldown_ticks > 0 or active_attack != null or attack_restart_lock_ticks > 0 or air_lock > 0 or landing_down_ticks > 0: return
+	if ability == null or runtime_state.equipment_gauge < ability.attacks_per_charge or active_attack != null or attack_restart_lock_ticks > 0 or air_lock > 0 or landing_down_ticks > 0: return
 	if state not in [State.IDLE, State.RUN, State.JUMP, State.FALL]: return
 	_face_ground_attack(direction)
 	equipment_facing = facing
@@ -1207,7 +1232,7 @@ func _try_equipment(direction := CombatIntent.Direction.NEUTRAL) -> void:
 	_equipment_sweep_active = false
 	equipment_position = equipment_origin()
 	equipment_previous_position = equipment_position
-	runtime_state.equipment_cooldown_ticks = ability.cooldown_ticks
+	runtime_state.equipment_gauge -= ability.attacks_per_charge
 	wakeup_protection_ticks = 0
 	velocity.x = 0.0
 	state = State.EQUIPMENT

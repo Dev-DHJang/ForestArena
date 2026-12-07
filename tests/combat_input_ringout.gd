@@ -194,14 +194,14 @@ func _test_falling_elimination() -> void:
 	visual.sync_visual(0.01)
 	check(fighter.ring_out_hidden and fighter.ring_out_pending_ticks == 60 and not visual.sprite.visible and fighter.stocks == 3, "hidden line starts full 60-tick delay and hides existing fall motion")
 	var count := ring_events
-	fighter.runtime_state.special_cooldown_ticks = 100
+	fighter.runtime_state.special_gauge = 7
 	for ignored: int in 59:
 		fighter.step_tick(controller.rules)
 		controller.call("_resolve_ring_outs")
 	check(fighter.stocks == 3 and fighter.ring_out_pending_ticks == 1, "no loss or result before tick60")
 	fighter.step_tick(controller.rules)
 	controller.call("_resolve_ring_outs")
-	check(fighter.runtime_state.special_cooldown_ticks == 40, "falling delay keeps the ordinary cooldown clock running")
+	check(fighter.runtime_state.special_gauge == 7, "falling delay does not recharge gauges")
 	check(fighter.stocks == 2 and fighter.state == FighterController.State.RING_OUT and ring_events == count + 1, "tick60 confirms exactly one stock and event")
 	controller.call("_resolve_ring_outs")
 	check(fighter.stocks == 2 and ring_events == count + 1, "confirmed loss cannot repeat")
