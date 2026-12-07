@@ -27,7 +27,16 @@ for record in after['clips']:
     for ver,r in [('before',before),('right',after),('small-left',left)]:
         clip=next(c for c in r['clips'] if c['character']==cid and c['motion']==motion)
         peak=next((f for f in clip['frames'] if f['equipment_phase']=='extend' and f['phase_tick']==17),None)
-        tables.append(dict(character=cid,motion=motion,variant=ver,seen_frames=sorted(clip['seen']),ticks=clip['frame_count'],peak=peak,
+        outbound=[f for f in clip['frames'] if f['equipment_phase']=='extend']
+        returning=[f for f in clip['frames'] if f['equipment_phase']=='return']
+        first=outbound[0]['length'] if outbound else None
+        retmax=max((f['length'] for f in returning),default=None)
+        last=returning[-1]['length'] if returning else None
+        if ver != 'before' and peak:
+            reach=219 if cid=='ja-hyun' else 210
+            assert abs(peak['length']-reach)<1 and abs(first-reach/18)<1, (cid,motion,ver,first,peak)
+            assert retmax<=reach+0.001 and abs(last)<0.001, (cid,motion,ver,retmax,last)
+        tables.append(dict(character=cid,motion=motion,variant=ver,first_outbound=first,return_max=retmax,return_last=last,seen_frames=sorted(clip['seen']),ticks=clip['frame_count'],peak=peak,
             expected_reach=(219 if cid=='ja-hyun' else 210) if peak and ver!='before' else None))
     clips.append(f'<section><h2>{escape(label)}</h2><p>왼쪽 기존 · 오른쪽 후보</p><video controls muted playsinline preload="metadata" src="{key}.mp4"></video><details><summary>작은 표시 · 왼쪽 방향</summary><video controls muted playsinline preload="none" src="{key}-left.mp4"></video></details></section>')
 (OUT/'measurements.json').write_text(json.dumps(dict(peak_distance_from_hand=tables,sources=after['sources'],baseline_commit='0b6d15f2',geometry_commit='68340a3f',errors=before['errors']+after['errors']+left['errors']),indent=2)+'\n')

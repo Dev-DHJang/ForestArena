@@ -65,8 +65,14 @@ func capture_action(cid: String, motion: String) -> Dictionary:
 	if candidate_entries.get(cid,{}).has(motion) and motion.begins_with("equipment"):
 		var point: Array = candidate_entries[cid][motion].candidate_cast_hand_from_feet
 		var hand_offset := Vector2(point[0],point[1])
-		if motion.ends_with("_air"): player.runtime_profile.stats.air_cast_hand = hand_offset
-		else: player.runtime_profile.stats.ground_cast_hand = hand_offset
+		var release: Array = candidate_entries[cid][motion].candidate_release_hand_from_feet
+		var release_offset := Vector2(release[0],release[1])
+		if motion.ends_with("_air"):
+			player.runtime_profile.stats.air_cast_hand = hand_offset
+			player.runtime_profile.stats.air_release_hand = release_offset
+		else:
+			player.runtime_profile.stats.ground_cast_hand = hand_offset
+			player.runtime_profile.stats.ground_release_hand = release_offset
 	var frames: Array = []
 	var ticks := 116 if motion.begins_with("special") else 86
 	var folder := output.path_join(cid+"__"+motion)

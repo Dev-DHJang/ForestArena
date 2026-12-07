@@ -71,8 +71,9 @@ for source in sorted((OUT/'sources').glob('*.png')):
     if special: row['phase_frame_ranges']=[[0,4],[4,24],[24,32]]
     else: row.update(equipment_resource_path='assets/loadouts/pebble_yoyo_accessory.tres',equipment_phase_frame_ranges=[[0,3],[3,8],[8,13],[13,16]])
     if not special:
-        grip = hand_points[source.stem][7]
-        row['candidate_cast_hand_from_feet'] = [round((grip[0]-root_x)*scale,3),round((grip[1]-root_y)*scale,3)]
+        for field, pose in [('candidate_release_hand_from_feet',3),('candidate_cast_hand_from_feet',7)]:
+            grip = hand_points[source.stem][pose]
+            row[field] = [round((grip[0]-root_x)*scale,3),round((grip[1]-root_y)*scale,3)]
     rows.append(row)
 catalog=OUT/'catalog.json'; dump(catalog,dict(schema_version=1,kind='motion-candidates',approval_status='pending',assets=rows,attack_sources=list(movesets.values()),character_movesets=movesets))
 dump(OUT/'scope.json',dict(schema_version=1,kind='candidate-motion-review',catalog_sha256=digest(catalog),motions=[dict(character_id=r['character_id'],motion=r['visual_state_id']) for r in rows]))
