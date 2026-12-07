@@ -269,9 +269,16 @@ func _test_pulses() -> void:
 	setup()
 	var source := controller.player
 	var right := controller.training_dummy
-	right.global_position = Vector2(800, 572)
-	var left := extra(&"left-target", Vector2(400, 572))
-	var up := extra(&"up-target", Vector2(600, 300))
+	right.global_position = Vector2(688, 572)
+	var left := extra(&"left-target", Vector2(512, 572))
+	var up := extra(&"up-target", Vector2(600, 491))
+	var body := source._stats().standing_body
+	var foot_y := source.ground_contact_offset_y()
+	var bands := preload("res://scripts/scarf_sweep_geometry.gd").swept_boxes(body, foot_y)
+	var bounds := bands[0]
+	for band: Rect2 in bands: bounds = bounds.merge(band)
+	check(is_equal_approx(bounds.position.x,-2*body.x) and is_equal_approx(bounds.end.x,2*body.x) and is_equal_approx(bounds.position.y,foot_y-1.5*body.y),"horizontal and overhead swing boundaries in standing-body units")
+	check(not bands[-1].has_point(Vector2(2*body.x-1, bounds.position.y+1)), "empty upper corner is outside the passing cloth")
 	var hp := [left.current_hp, right.current_hp, up.current_hp]
 	press(source, &"attack_special")
 	steps(71)

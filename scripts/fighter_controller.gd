@@ -994,7 +994,10 @@ func attack_hit_windows() -> Array[Dictionary]:
 		var window: Dictionary = active_attack.hit_windows[index]
 		if int(window.tick) != attack_phase_tick + 1: continue
 		var boxes: Array[Rect2] = []
-		for box: Rect2 in window.boxes:
+		var shapes: Array = window.boxes
+		if active_attack.uses_overhead_sweep:
+			shapes = preload("res://scripts/scarf_sweep_geometry.gd").swept_boxes(_stats().standing_body, ground_contact_offset_y())
+		for box: Rect2 in shapes:
 			var local := box
 			if locked_facing < 0: local.position.x = -box.end.x
 			boxes.append(Rect2(global_position + local.position, local.size))
@@ -1159,7 +1162,11 @@ func equipment_ability() -> AccessoryAbilityData:
 func equipment_origin() -> Vector2:
 	var ability := equipment_ability()
 	if ability == null: return global_position
-	return global_position + Vector2(ability.origin_offset.x * equipment_facing, ability.origin_offset.y)
+	var origin := ability.origin_offset
+	if ability.reach_in_body_heights > 0:
+		origin = _stats().air_cast_hand if equipment_airborne else _stats().ground_cast_hand
+		origin.y += ground_contact_offset_y()
+	return global_position + Vector2(origin.x * equipment_facing, origin.y)
 
 
 func _try_equipment(direction := CombatIntent.Direction.NEUTRAL) -> void:
@@ -1195,7 +1202,7 @@ func _advance_equipment() -> void:
 		state = State.IDLE if is_on_floor() else State.FALL
 		return
 	equipment_tick += 1
-	equipment_airborne = not is_on_floor()
+	# Keep the cast pose and hand origin continuous through an airborne landing.
 	equipment_previous_position = equipment_position
 	_equipment_sweep_active = false
 	if equipment_tick <= ability.startup_ticks:

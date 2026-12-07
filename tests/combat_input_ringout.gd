@@ -233,8 +233,8 @@ func _test_snapshot_geometry() -> void:
 	fighter.state = FighterController.State.ATTACK_ACTIVE
 	fighter.attack_phase_tick = 5
 	var geometry := fighter.get_debug_geometry()
-	check(geometry.hitboxes.size() == 3, "all three authored barrage areas are included")
-	for index: int in 3:
+	check(geometry.hitboxes.size() == preload("res://scripts/scarf_sweep_geometry.gd").BANDS, "all swept barrage bands are included")
+	for index: int in geometry.hitboxes.size():
 		check(geometry.hitboxes[index] == FighterController._debug_rect(fighter.attack_hit_windows()[0].boxes[index]), "debug geometry uses actual mirrored resolver box")
 	var transmitted := controller.network_snapshot().fighters[0] as Dictionary
 	var remote := controller.training_dummy

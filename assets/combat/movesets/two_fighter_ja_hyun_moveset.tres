@@ -218,6 +218,7 @@ preserve_air_actions = true
 visual_state_id = &"special_scarf_sweep"
 ground_only = true
 launch_mode = 1
+uses_overhead_sweep = true
 max_hits_per_target = 10
 rehit_interval_ticks = 6
 pull_ticks = 6
@@ -229,7 +230,7 @@ hit_target_only = false
 hitbox_size = Vector2(100, 70)
 hitbox_offset = Vector2(45, -30)
 tags = Array[StringName]([&"SPECIAL", &"MELEE"])
-hit_windows = Array[Dictionary]([{"tick": 6, "boxes": [Rect2(-250, -60, 225, 64), Rect2(25, -60, 225, 64), Rect2(-38, -280, 76, 230)], "damage": 1.0, "knockback": 360.0, "launch_mode": 1, "pull_ticks": 6}, {"tick": 12, "boxes": [Rect2(-250, -60, 225, 64), Rect2(25, -60, 225, 64), Rect2(-38, -280, 76, 230)], "damage": 1.0, "knockback": 360.0, "launch_mode": 1, "pull_ticks": 6}, {"tick": 18, "boxes": [Rect2(-250, -60, 225, 64), Rect2(25, -60, 225, 64), Rect2(-38, -280, 76, 230)], "damage": 1.0, "knockback": 360.0, "launch_mode": 1, "pull_ticks": 6}, {"tick": 24, "boxes": [Rect2(-250, -60, 225, 64), Rect2(25, -60, 225, 64), Rect2(-38, -280, 76, 230)], "damage": 1.0, "knockback": 360.0, "launch_mode": 1, "pull_ticks": 6}, {"tick": 30, "boxes": [Rect2(-250, -60, 225, 64), Rect2(25, -60, 225, 64), Rect2(-38, -280, 76, 230)], "damage": 1.0, "knockback": 360.0, "launch_mode": 1, "pull_ticks": 6}, {"tick": 36, "boxes": [Rect2(-250, -60, 225, 64), Rect2(25, -60, 225, 64), Rect2(-38, -280, 76, 230)], "damage": 1.0, "knockback": 360.0, "launch_mode": 1, "pull_ticks": 6}, {"tick": 42, "boxes": [Rect2(-250, -60, 225, 64), Rect2(25, -60, 225, 64), Rect2(-38, -280, 76, 230)], "damage": 1.0, "knockback": 360.0, "launch_mode": 1, "pull_ticks": 6}, {"tick": 48, "boxes": [Rect2(-250, -60, 225, 64), Rect2(25, -60, 225, 64), Rect2(-38, -280, 76, 230)], "damage": 1.0, "knockback": 360.0, "launch_mode": 1, "pull_ticks": 6}, {"tick": 54, "boxes": [Rect2(-250, -60, 225, 64), Rect2(25, -60, 225, 64), Rect2(-38, -280, 76, 230)], "damage": 1.0, "knockback": 360.0, "launch_mode": 1, "pull_ticks": 6}, {"tick": 60, "boxes": [Rect2(-250, -60, 225, 64), Rect2(25, -60, 225, 64), Rect2(-38, -280, 76, 230)], "damage": 5.0, "knockback": 320.0, "launch_mode": 2, "pull_ticks": 0}])
+hit_windows = Array[Dictionary]([{"tick": 6, "boxes": [], "damage": 1.0, "knockback": 360.0, "launch_mode": 1, "pull_ticks": 6}, {"tick": 12, "boxes": [], "damage": 1.0, "knockback": 360.0, "launch_mode": 1, "pull_ticks": 6}, {"tick": 18, "boxes": [], "damage": 1.0, "knockback": 360.0, "launch_mode": 1, "pull_ticks": 6}, {"tick": 24, "boxes": [], "damage": 1.0, "knockback": 360.0, "launch_mode": 1, "pull_ticks": 6}, {"tick": 30, "boxes": [], "damage": 1.0, "knockback": 360.0, "launch_mode": 1, "pull_ticks": 6}, {"tick": 36, "boxes": [], "damage": 1.0, "knockback": 360.0, "launch_mode": 1, "pull_ticks": 6}, {"tick": 42, "boxes": [], "damage": 1.0, "knockback": 360.0, "launch_mode": 1, "pull_ticks": 6}, {"tick": 48, "boxes": [], "damage": 1.0, "knockback": 360.0, "launch_mode": 1, "pull_ticks": 6}, {"tick": 54, "boxes": [], "damage": 1.0, "knockback": 360.0, "launch_mode": 1, "pull_ticks": 6}, {"tick": 60, "boxes": [], "damage": 5.0, "knockback": 320.0, "launch_mode": 2, "pull_ticks": 0}])
 
 [sub_resource type="Resource" id="Slot_special"]
 script = ExtResource("2_slot")

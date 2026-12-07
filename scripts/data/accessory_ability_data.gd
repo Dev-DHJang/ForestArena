@@ -9,6 +9,8 @@ extends Resource
 @export var extend_ticks := 18
 @export var return_ticks := 18
 @export var recovery_ticks := 6
+@export var reach_in_body_heights := 0.0
+@export var diameter_in_body_heights := 0.0
 @export var reach := 180.0
 @export var hitbox_size := Vector2(28, 28)
 @export var origin_offset := Vector2(24, -32)
@@ -19,6 +21,7 @@ extends Resource
 
 
 func is_valid_definition() -> bool:
+	if not is_finite(reach_in_body_heights) or reach_in_body_heights < 0 or not is_finite(diameter_in_body_heights) or diameter_in_body_heights < 0: return false
 	return not ability_id.is_empty() and not texture_id.is_empty() and cooldown_ticks > 0 and startup_ticks > 0 and extend_ticks > 0 and return_ticks > 0 and recovery_ticks > 0 and is_finite(reach) and reach > 0.0 and hitbox_size.is_finite() and hitbox_size.x > 0.0 and hitbox_size.y > 0.0 and origin_offset.is_finite() and stun_ticks > 0 and not ground_motion_id.is_empty() and not air_motion_id.is_empty() and not tags.is_empty() and tags.all(func(tag: StringName) -> bool: return AttackData.VALID_TAGS.has(tag))
 
 

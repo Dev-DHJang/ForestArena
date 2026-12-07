@@ -96,7 +96,11 @@ func _test_data_and_priority() -> void:
 	check(EQUIPMENT.is_valid_definition() and EQUIPMENT.active_ability.is_valid_definition(), "new active equipment validates")
 	var first := profile(&"ja-hyun")
 	first.active_ability.reach = 999.0
-	check(EQUIPMENT.active_ability.reach == 180.0 and profile(&"nabi").active_ability.reach == 180.0, "source ability and profiles are independently copied")
+	check(EQUIPMENT.active_ability.reach == 180.0 and profile(&"nabi").active_ability.reach == 210.0, "source ability and profiles are independently copied")
+	for character_id: StringName in [&"ja-hyun", &"nabi"]:
+		var built := profile(character_id)
+		check(is_equal_approx(built.active_ability.hitbox_size.x, built.stats.standing_body.y * 0.035), "disc fits the palm")
+		check(is_equal_approx(built.active_ability.reach, built.stats.standing_body.y * 3.0), "max reach scales per fighter")
 	var invalid := EQUIPMENT.active_ability.duplicate(true) as AccessoryAbilityData
 	invalid.return_ticks = 0
 	check(not invalid.is_valid_definition(), "invalid ability timing rejected")
@@ -123,7 +127,7 @@ func _test_timing_and_cooldown() -> void:
 	steps(1)
 	check(player.equipment_phase == "extend", "outbound starts after startup")
 	steps(17)
-	check(player.equipment_phase == "extend" and is_equal_approx(player.equipment_position.x - player.equipment_origin().x, 180.0), "outbound reaches180 in18 ticks")
+	check(player.equipment_phase == "extend" and is_equal_approx(player.equipment_position.x - player.equipment_origin().x, 219.0), "outbound reaches three standing heights in18 ticks")
 	steps(18)
 	check(player.equipment_phase == "return" and player.equipment_position.is_equal_approx(player.equipment_origin()), "return reaches arm after18 ticks")
 	steps(6)
@@ -268,6 +272,10 @@ func _test_teams_and_simultaneous() -> void:
 	setup(true)
 	player = controller.player
 	target = controller.training_dummy
+	# Use matching characters so their calibrated hand positions and flight speeds
+	# reach the opposing hurtboxes on the same tick.
+	target.configure_profile(profile(&"ja-hyun"))
+	target.facing = -1
 	target.global_position.x = 740
 	press(player, &"use_equipment")
 	press(target, &"use_equipment")
@@ -361,7 +369,7 @@ func _test_one_way_platform() -> void:
 	# Equipment at y540 crosses a one-way platform from below/sideways.
 	press(controller.player, &"use_equipment")
 	steps(24)
-	check(controller.player.equipment_phase == "extend" and is_equal_approx(controller.player.equipment_position.x - controller.player.equipment_origin().x, 180.0), "one-way underside and sides do not stop horizontal equipment")
+	check(controller.player.equipment_phase == "extend" and is_equal_approx(controller.player.equipment_position.x - controller.player.equipment_origin().x, 219.0), "one-way underside and sides do not stop horizontal equipment")
 	platform.free()
 
 

@@ -48,7 +48,7 @@ func run() -> void:
 	target.global_position.x = 1500
 	press(source, &"attack_special")
 	steps(45)
-	target.global_position = Vector2(800, 572)
+	target.global_position = Vector2(690, 572)
 	var hp := target.current_hp
 	steps(26)
 	check(events.size() > 0 and events.size() < 10 and target.velocity.x > 0 and hp-target.current_hp == events.size()+4, "late entrant gets final global push, not its own tenth hit")
