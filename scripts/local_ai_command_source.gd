@@ -83,6 +83,9 @@ func commands_for_tick(tick: int, match_snapshot: Dictionary) -> Array[CombatInt
 	var target: Vector2 = position if opponent.is_empty() else opponent.position
 	var velocity: Vector2 = actor.velocity
 	var delta := target - position
+	# Navigate between floors only for a target actually standing on one.
+	# Chasing each other’s airborne height can make two bots jump and drop forever.
+	var target_grounded := bool(opponent.get("on_floor", true))
 	if context == CombatIntent.Context.GROUND:
 		_climb_surface = null
 	var floor := stage_data.main_floor()
@@ -112,7 +115,7 @@ func commands_for_tick(tick: int, match_snapshot: Dictionary) -> Array[CombatInt
 		direction = CombatIntent.Direction.NEUTRAL if absf(landing_x - position.x) < 20.0 else (CombatIntent.Direction.RIGHT if landing_x > position.x else CombatIntent.Direction.LEFT)
 		if velocity.y > -160.0 and position.y + 14.0 > _climb_surface.rect.position.y and int(actor.get("air_jumps", 0)) > 0:
 			action = &"jump"
-	elif delta.y < -50.0 and context == CombatIntent.Context.GROUND:
+	elif target_grounded and delta.y < -50.0 and context == CombatIntent.Context.GROUND:
 		# Pick the lowest useful platform above the actor, then approach its nearest edge.
 		var climb := _next_climb_surface(position, target)
 		_climb_surface = climb
@@ -123,10 +126,10 @@ func commands_for_tick(tick: int, match_snapshot: Dictionary) -> Array[CombatInt
 				direction = toward
 			if _should_jump_toward_surface(position, climb):
 				action = &"jump"
-	elif delta.y < -35.0 and context == CombatIntent.Context.AIR and velocity.y > -160.0 and int(actor.get("air_jumps", 0)) > 0:
+	elif target_grounded and delta.y < -35.0 and context == CombatIntent.Context.AIR and velocity.y > -160.0 and int(actor.get("air_jumps", 0)) > 0:
 		# The upper floor is higher than a single jump for some profiles.
 		action = &"jump"
-	elif delta.y > 85.0 and context == CombatIntent.Context.GROUND and position.y < 450.0:
+	elif target_grounded and delta.y > 85.0 and context == CombatIntent.Context.GROUND and position.y < 450.0:
 		direction = CombatIntent.Direction.DOWN
 		action_direction = CombatIntent.Direction.DOWN
 		action = &"jump"
