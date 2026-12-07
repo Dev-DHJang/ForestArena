@@ -15,7 +15,10 @@ func run() -> void:
 		for motion: String in ["special_scarf_sweep","equipment_yoyo_ground","equipment_yoyo_air"]:
 			if cid == "nabi" and motion.begins_with("special"): continue
 			clips.append(await capture_action(cid,motion))
-	var report := {"clips":clips,"candidate":pending,"desktop":true,"mirror":flipped,"sources":source_hashes(),"errors":errors}
+	var sources := source_hashes()
+	for path: String in ["scripts/equipment_visual.gd","scripts/data/loadout_builder.gd","scripts/data/character_stats.gd","scripts/scarf_sweep_geometry.gd","assets/loadouts/pebble_yoyo_accessory.tres","_workspace/combat-gear-refresh/motions/capture.gd"]:
+		sources[path] = FileAccess.get_sha256("res://"+path)
+	var report := {"clips":clips,"candidate":pending,"desktop":true,"mirror":flipped,"sources":sources,"errors":errors}
 	var file := FileAccess.open(output.path_join("report.json"),FileAccess.WRITE)
 	file.store_string(JSON.stringify(report,"\t"))
 	print("GEAR_CAPTURE cases=",clips.size()," errors=",errors)
