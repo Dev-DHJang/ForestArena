@@ -42,11 +42,12 @@
     "ring_out_confirm_ticks": "int > 0; current60"
   },
   "current_guard_break_ticks": 60,
-  "combo_buffer": "Middle ground-light PRESS only: recovery-relative -12..11, one reservation across 24 ticks, starts after recovery; no HOLD or finisher reservation",
+  "combo_buffer": "Middle ground-light PRESS only: one reservation across 20 ticks (6 startup, 4 active, 10 recovery); after recovery, six input ticks in grounded idle/run may continue the chain; no HOLD or finisher reservation",
   "falling_ring_out_state": "FALLING_OUT appended to preserve prior enum values; lower-bound-only, hidden after lower bound+256, stock charged once after60 hidden ticks",
   "debug_setting": "Session-only local bool, defaultfalse; displays authoritative geometry without changing combat",
   "presentation_boundary": "UI, sprites and procedural effects read values only; they never resolve damage, action restriction, hit detection or winner.",
   "attack_v4_optional_fields": {
+    "uses_overhead_sweep": "Derive pulse boxes from the standing body (half-width 2W, top 1.5H above feet); authored windows carry timing and reaction.",
     "hit_windows": "Array[Dictionary]: global active 1-based tick and boxes:Array[Rect2]; optional per-pulse damage/knockback/launch_mode/launch_vector/hit_reaction/pull_ticks/pull_stop_distance",
     "pull_ticks": "int >= 0",
     "pull_stop_distance": "float >= 0",

@@ -154,6 +154,8 @@ func configure_profile(profile: RuntimeCombatProfile) -> bool:
 
 
 func reset_for_match(rules: CombatRules) -> void:
+	_late_combo_from = null
+	_late_combo_ticks = 0
 	_simplified_combat = rules.simplified_combat
 	_reset_ring_out_status()
 	landing_down_duration_ticks = rules.landing_down_ticks

@@ -91,6 +91,12 @@ func _test_late_inputs() -> void:
 		press(fighter, &"attack_light")
 		steps(1)
 		check(fighter.active_attack != null and String(fighter.active_attack.attack_id).ends_with("light-01"), "guard ends late continuation even if immediately released")
+		steps(20)
+		controller.reset_match()
+		press(fighter, &"attack_light")
+		steps(1)
+		check(fighter.active_attack != null and String(fighter.active_attack.attack_id).ends_with("light-01"), "rematch clears the previous round's open continuation")
+
 
 func _test_down_and_wakeup() -> void:
 	for source_id: StringName in [&"ja-hyun", &"nabi"]:
