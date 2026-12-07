@@ -19,6 +19,7 @@ func run() -> void:
 	controller.presentation_event.connect(func(id: StringName, payload: Dictionary) -> void:
 		if id == &"hit_resolved": events.append(payload.duplicate(true)))
 	_test_continuous_chains()
+	_test_late_inputs()
 	_test_down_and_wakeup()
 	_test_edge_displacement()
 	_test_cancelled_reservation()
@@ -61,9 +62,35 @@ func _test_continuous_chains() -> void:
 							if hits.size() > previous_hits:
 								if first_tick < 0: first_tick = controller.tick
 								elif hits.size() < source.runtime_profile.move_set.combo_count:
-									check(controller.tick - int(hits[-2].tick) == 24, "middle hits use 24-tick cadence")
+									check(controller.tick - int(hits[-2].tick) == 20, "middle hits use 20-tick cadence")
 								previous_hits = hits.size()
 						check(landed_by(source).size() == source.runtime_profile.move_set.combo_count, "full in-range chain %s/%s %s distance%d %s" % [source_id,target_id,facing,distance,escape])
+
+func _test_late_inputs() -> void:
+	for id: StringName in [&"ja-hyun", &"nabi"]:
+		for delay: int in [1, 6, 7]:
+			setup(id)
+			var fighter := controller.player
+			press(fighter, &"attack_light")
+			steps(20)
+			check(fighter.active_attack == null, "light recovery ends on tick 20")
+			press(fighter, &"move", CombatIntent.Direction.RIGHT)
+			steps(delay - 1)
+			if delay > 1:
+				check(fighter.position.x > 600, "fighter moves freely after light recovery")
+			press(fighter, &"attack_light")
+			steps(1)
+			var stage := "light-02" if delay <= 6 else "light-01"
+			check(fighter.active_attack != null and String(fighter.active_attack.attack_id).ends_with(stage), "late input %d for %s selects %s" % [delay, id, stage])
+		setup(id)
+		var fighter := controller.player
+		press(fighter, &"attack_light")
+		steps(20)
+		fighter.consume_intent(intent(fighter, &"guard"), controller.rules)
+		fighter.release_guard()
+		press(fighter, &"attack_light")
+		steps(1)
+		check(fighter.active_attack != null and String(fighter.active_attack.attack_id).ends_with("light-01"), "guard ends late continuation even if immediately released")
 
 func _test_down_and_wakeup() -> void:
 	for source_id: StringName in [&"ja-hyun", &"nabi"]:

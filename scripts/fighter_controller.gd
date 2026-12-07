@@ -2,6 +2,7 @@ class_name FighterController
 extends CharacterBody2D
 
 const TRAVEL_STRIKE_TICKS := 4
+const GROUND_COMBO_GRACE_TICKS := 6
 
 const ComboControllerScript = preload("res://scripts/combo_controller.gd")
 const EffectControllerScript = preload("res://scripts/effect_controller.gd")
@@ -27,7 +28,11 @@ var combo_count: int = 2
 @export var body_color: Color = Color("43c782")
 @export var show_debug_body := true
 
-var state: State = State.SPAWNING
+var state: State = State.SPAWNING:
+	set(value):
+		state = value
+		if value not in [State.IDLE, State.RUN]:
+			_late_combo_from = null
 var runtime_state := RuntimeCombatState.new()
 var current_hp: float:
 	get: return runtime_state.current_hp
@@ -56,6 +61,10 @@ var active_attack: AttackData
 var attack_phase_tick := 0
 var attack_landed := false
 var combo_index := 0
+# Movement is available after recovery. Only the previous ground light remains
+# eligible for a link, for the next six input polls of the authoritative match.
+var _late_combo_from: AttackData
+var _late_combo_ticks := 0
 var buffered_intent: CombatIntent
 var activation_serial := 0
 ## Defensive attack cancels allow movement immediately, but keep the original recovery before another attack.
@@ -132,6 +141,7 @@ func configure_profile(profile: RuntimeCombatProfile) -> bool:
 	runtime_state.reset(_stats().max_hp, 3, 100.0)
 	_stop_equipment()
 	equipment_activation_serial = 0
+	_late_combo_from = null
 	attack_restart_lock_ticks = 0
 	_reset_air_status()
 	_clear_attack_travel()
@@ -285,6 +295,9 @@ func step_tick(rules: CombatRules) -> void:
 		_finish_tick()
 		return
 	diagnostic = ""
+	if _late_combo_from != null:
+		_late_combo_ticks -= 1
+		if _late_combo_ticks <= 0: _late_combo_from = null
 	if wakeup_protection_ticks > 0: wakeup_protection_ticks -= 1
 	if air_lock_ticks > 0:
 		air_lock_ticks -= 1
@@ -678,6 +691,9 @@ func _release_charge(rules: CombatRules) -> void:
 
 func _select_attack(intent: CombatIntent) -> AttackData:
 	if _simplified_combat:
+		if _late_combo_from != null and is_on_floor() and intent.action_id == &"attack_light":
+			var late := ComboControllerScript.linked_attack(runtime_profile.move_set, _late_combo_from, intent, 0, attack_landed)
+			if late != null: return late
 		if not is_on_floor() and intent.action_id == &"attack_special": return null
 		if not is_on_floor() and ((intent.action_id == &"attack_light" and air_light_used) or (intent.action_id == &"attack_heavy" and air_heavy_used)): return null
 		var normalized := CombatIntent.new(intent.tick, intent.fighter_id, intent.action_id, CombatIntent.Direction.NEUTRAL, intent.edge, intent.context)
@@ -751,6 +767,9 @@ func _advance_attack(rules: CombatRules) -> void:
 				return
 		combo_index = 0
 		state = State.IDLE if is_on_floor() else State.FALL
+		if _simplified_combat and is_on_floor() and finished.action_id == &"attack_light" and finished.activation_context == AttackData.ActivationContext.GROUND and not finished.is_finisher:
+			_late_combo_from = finished
+			_late_combo_ticks = GROUND_COMBO_GRACE_TICKS
 
 
 func _step_movement(rules: CombatRules) -> void:
