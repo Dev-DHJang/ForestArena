@@ -5,6 +5,8 @@ extends Resource
 ## controller consumes a RuntimeCombatProfile in a later phase.
 ## Standing world dimensions and hand offsets measured from the planted feet.
 @export var standing_body := Vector2(52, 73)
+@export var ground_release_hand := Vector2(25.5, -38.25)
+@export var air_release_hand := Vector2(28.9, -28.05)
 @export var ground_cast_hand := Vector2(37.4, -41.65)
 @export var air_cast_hand := Vector2(28.05, -30.6)
 @export var schema_version := 2
@@ -21,7 +23,9 @@ extends Resource
 
 func is_valid_base_profile() -> bool:
 	return schema_version == 2 \
-		and standing_body.is_finite() and standing_body.x > 0 and standing_body.y > 0 and ground_cast_hand.is_finite() and air_cast_hand.is_finite() \
+		and standing_body.is_finite() and standing_body.x > 0 and standing_body.y > 0 \
+		and ground_release_hand.is_finite() and air_release_hand.is_finite() \
+		and ground_cast_hand.is_finite() and air_cast_hand.is_finite() \
 		and max_hp > 0.0 \
 		and weight > 0.0 \
 		and ground_speed > 0.0 \

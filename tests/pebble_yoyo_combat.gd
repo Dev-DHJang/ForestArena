@@ -124,8 +124,10 @@ func _test_timing_and_gauge() -> void:
 	check(player.state == FighterController.State.EQUIPMENT and player.equipment_phase == "startup" and player.runtime_state.equipment_gauge == 10, "valid start consumes one equipment charge")
 	steps(5)
 	check(player.equipment_phase == "startup", "six startup ticks")
+	var release := player.global_position + player.runtime_profile.stats.ground_release_hand + Vector2.DOWN * player.ground_contact_offset_y()
 	steps(1)
 	check(player.equipment_phase == "extend", "outbound starts after startup")
+	check(player.equipment_previous_position.is_equal_approx(release) and player.equipment_position.is_equal_approx(release + Vector2.RIGHT * (219.0 / 18.0)), "first outbound tick leaves the release hand by one flight step")
 	steps(17)
 	check(player.equipment_phase == "extend" and is_equal_approx(player.equipment_position.x - player.equipment_origin().x, 219.0), "outbound reaches three standing heights in18 ticks")
 	steps(18)
@@ -349,7 +351,12 @@ func _test_wall() -> void:
 	await physics_frame
 	controller.training_dummy.global_position = Vector2(770, 572)
 	press(controller.player, &"use_equipment")
-	steps(16)
+	while controller.player.equipment_tick < 24 and controller.player._equipment_return_start < 0:
+		steps(1)
+	var contact := controller.player.equipment_position
+	var turnaround_hand := controller.player.equipment_origin()
+	steps(1)
+	check(controller.player.equipment_position.is_equal_approx(contact.lerp(turnaround_hand, 1.0 / 18.0)), "wall return retracts smoothly from the clipped contact point")
 	check(controller.player.equipment_phase == "return" and controller.player.equipment_position.x < 690, "solid terrain starts early retraction before crossing the wall")
 	var wall_snapshot := controller.network_snapshot().fighters[0] as Dictionary
 	check(wall_snapshot.equipment_phase_tick == controller.player.equipment_tick - controller.player._equipment_return_start - 1 and wall_snapshot.equipment_phase_tick < 18, "early wall return reports phase-local elapsed ticks for motion")

@@ -108,8 +108,7 @@ var equipment_previous_position := Vector2.ZERO
 var equipment_activation_serial := 0
 var equipment_airborne := false
 var equipment_hit_targets: Dictionary = {}
-var _equipment_distance := 0.0
-var _equipment_return_distance := 0.0
+var _equipment_return_offset := Vector2.ZERO
 var _equipment_return_start := 0
 var _equipment_sweep_active := false
 
@@ -1210,7 +1209,16 @@ func equipment_origin() -> Vector2:
 	if ability == null: return global_position
 	var origin := ability.origin_offset
 	if ability.reach_in_body_heights > 0:
-		origin = _stats().air_cast_hand if equipment_airborne else _stats().ground_cast_hand
+		var stats := _stats()
+		var release := stats.air_release_hand if equipment_airborne else stats.ground_release_hand
+		var extension := stats.air_cast_hand if equipment_airborne else stats.ground_cast_hand
+		# Freeze the casting arm at the actual turnaround, including early wall hits.
+		var cast_tick := equipment_tick
+		if equipment_phase == "return":
+			cast_tick -= equipment_phase_tick + 1
+		var extension_tick := cast_tick - ability.startup_ticks - 1
+		var progress := clampf(float(extension_tick) / maxi(1, ability.extend_ticks - 1), 0.0, 1.0)
+		origin = release.lerp(extension, progress)
 		origin.y += ground_contact_offset_y()
 	return global_position + Vector2(origin.x * equipment_facing, origin.y)
 
@@ -1228,9 +1236,8 @@ func _try_equipment(direction := CombatIntent.Direction.NEUTRAL) -> void:
 	equipment_airborne = not is_on_floor()
 	equipment_activation_serial += 1
 	equipment_hit_targets.clear()
-	_equipment_distance = 0.0
 	_equipment_return_start = -1
-	_equipment_return_distance = 0.0
+	_equipment_return_offset = Vector2.ZERO
 	_equipment_sweep_active = false
 	equipment_position = equipment_origin()
 	equipment_previous_position = equipment_position
@@ -1263,21 +1270,20 @@ func _advance_equipment() -> void:
 		var desired := equipment_origin() + Vector2(equipment_facing * ability.reach * progress, 0)
 		var fraction := _equipment_terrain_fraction(equipment_previous_position, desired)
 		equipment_position = equipment_previous_position.lerp(desired, fraction)
-		_equipment_distance = maxf(0.0, (equipment_position.x - equipment_origin().x) * equipment_facing)
 		_equipment_sweep_active = true
 		if fraction < 1.0 or equipment_tick == ability.startup_ticks + ability.extend_ticks:
 			_equipment_return_start = equipment_tick
-			_equipment_return_distance = _equipment_distance
+			_equipment_return_offset = equipment_position - equipment_origin()
 		return
 	if _equipment_return_start < 0:
 		_equipment_return_start = ability.startup_ticks + ability.extend_ticks
-		_equipment_return_distance = ability.reach
+		_equipment_return_offset = Vector2(equipment_facing * ability.reach, 0)
 	var returning_tick := equipment_tick - _equipment_return_start
 	if returning_tick <= ability.return_ticks:
 		equipment_phase = "return"
 		equipment_phase_tick = maxi(0, returning_tick - 1)
-		_equipment_distance = _equipment_return_distance * (1.0 - float(returning_tick) / float(ability.return_ticks))
-		equipment_position = equipment_origin() + Vector2(equipment_facing * _equipment_distance, 0)
+		var progress := float(returning_tick) / float(ability.return_ticks)
+		equipment_position = equipment_origin() + _equipment_return_offset * (1.0 - progress)
 	elif returning_tick < ability.return_ticks + ability.recovery_ticks:
 		equipment_phase = "recovery"
 		equipment_phase_tick = returning_tick - ability.return_ticks - 1
@@ -1344,9 +1350,8 @@ func _stop_equipment() -> void:
 	equipment_phase = "idle"
 	equipment_tick = 0
 	equipment_phase_tick = 0
-	_equipment_distance = 0.0
 	_equipment_return_start = -1
-	_equipment_return_distance = 0.0
+	_equipment_return_offset = Vector2.ZERO
 	_equipment_sweep_active = false
 	equipment_hit_targets.clear()
 
