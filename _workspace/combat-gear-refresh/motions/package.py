@@ -20,7 +20,7 @@ hand_points = {
 scarf_hands=[(57,79),(54,78),(80,64),(43,69),(36,66),(54,71),(64,60),(88,57),(96,48),(84,55),(61,69),(62,72),(48,65),(53,68),(60,74),(57,79)]
 scarf_tips=[(91,91),(102,88),(101,64),(19,65),(13,70),(33,84),(92,86),(114,58),(118,37),(110,65),(37,80),(30,78),(25,66),(18,76),(101,89),(96,92)]
 # Two 3-tick drawings per live strike, with a mid-crossing pose between extremes.
-sweep_sequence=[0,1,2,3, 5,7,11,4,6,8,10,3,5,7,11,4,6,8,10,3,5,7,11,4, 12,13,5,10,6,14,1,15]
+sweep_sequence=[0,1,2,7, 5,4,6,8,11,3,10,7,5,4,6,8,11,3,10,7,5,4,6,8, 7,10,6,14,13,5,1,15]
 movesets={cid:f'assets/combat/movesets/two_fighter_{cid.replace("-","_")}_moveset.tres' for cid in ['ja-hyun','nabi']}
 rows=[]
 for source in sorted((OUT/'sources').glob('*.png')):
@@ -36,10 +36,17 @@ for source in sorted((OUT/'sources').glob('*.png')):
     sheet=Image.new('RGBA',(cols*128,256)); anchors=[]
     for index,pose in enumerate(sequence):
         x,y=(pose%4)*128,(pose//4)*128
-        sheet.paste(grid.crop((x,y,x+128,y+128)),((index%cols)*128,(index//cols)*128))
+        # Source pose 8 crosses the nominal cell by five solid pixels. Shift
+        # its crop and ALL anchors together: recover the actual original tip.
+        dx = 12 if special and pose == 8 else 0
+        sheet.paste(grid.crop((x+dx,y,x+dx+128,y+128)),((index%cols)*128,(index//cols)*128))
         anchor={'body_root':[root_x,root_y]}
         if special: anchor.update(scarf_root=[73,63],scarf_hand=scarf_hands[pose],scarf_tips=[scarf_tips[pose],None])
         else: anchor['equipment_hand']=hand_points[source.stem][pose]
+        if dx:
+            for k in ['scarf_root','scarf_hand','body_root']:
+                a,b=anchor[k]; anchor[k]=[a-dx,b]
+            a,b=anchor['scarf_tips'][0]; anchor['scarf_tips']=[[a-dx,b],None]
         anchors.append(anchor)
     png=OUT/(source.stem+'.png'); frames=png.with_suffix('.tres'); sheet.save(png)
     times=[1]*32 if special else [2,2,2,4,4,4,3,3,4,4,4,3,3,2,2,2]
@@ -63,6 +70,9 @@ for source in sorted((OUT/'sources').glob('*.png')):
              action_source='docs/gameplay/combat.md' if special else 'docs/gameplay/pebble-yoyo.md')
     if special: row['phase_frame_ranges']=[[0,4],[4,24],[24,32]]
     else: row.update(equipment_resource_path='assets/loadouts/pebble_yoyo_accessory.tres',equipment_phase_frame_ranges=[[0,3],[3,8],[8,13],[13,16]])
+    if not special:
+        grip = hand_points[source.stem][7]
+        row['candidate_cast_hand_from_feet'] = [round((grip[0]-root_x)*scale,3),round((grip[1]-root_y)*scale,3)]
     rows.append(row)
 catalog=OUT/'catalog.json'; dump(catalog,dict(schema_version=1,kind='motion-candidates',approval_status='pending',assets=rows,attack_sources=list(movesets.values()),character_movesets=movesets))
 dump(OUT/'scope.json',dict(schema_version=1,kind='candidate-motion-review',catalog_sha256=digest(catalog),motions=[dict(character_id=r['character_id'],motion=r['visual_state_id']) for r in rows]))
