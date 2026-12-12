@@ -88,6 +88,20 @@ func run() -> void:
 	fighter.equipment_tick = 0
 	check(fighter.snapshot() == state_before, "display tip cannot change combat state")
 	fighter.equipment_phase = "return"
+	var ability := fighter.equipment_ability()
+	for facing in [-1, 1]:
+		fighter.equipment_facing = facing
+		var previous_length := ability.reach
+		for tick in ability.return_ticks:
+			fighter.equipment_tick = ability.startup_ticks + ability.extend_ticks + tick + 1
+			fighter.equipment_phase_tick = tick
+			var origin := fighter.equipment_origin()
+			var remaining := 1.0 - float(tick + 1) / ability.return_ticks
+			fighter.equipment_position = origin + Vector2(facing * ability.reach * remaining, 0)
+			effect.hand_local = effect.to_local(origin) + Vector2(-16.2 * facing, 1.7)
+			var length: float = effect.hand_local.distance_to(effect.display_tip())
+			check(length < previous_length, "the line shortens even when the wrist recoils")
+			previous_length = length
 	fighter.equipment_position = fighter.equipment_origin()
 	fighter.equipment_phase_tick = 17
 	check(effect.display_tip().is_equal_approx(effect.hand_local), "non-hitting return ends in animated palm")

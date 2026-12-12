@@ -415,7 +415,17 @@ func sync_visual(delta: float) -> void:
 			sprite.frame = weighted_frame(_landing_elapsed / 0.25, int(span[0]), int(span[1]), weights)
 			_landing_elapsed += delta
 	elif present_attack and missing_motion.is_empty() and shown != &"run":
-		sprite.frame = attack_frame(fighter.active_attack, fighter.state, display_attack_tick, frames, drawing.get("phase_frame_ranges", layout.get("phase_frame_ranges", [])), weights)
+		var ranges: Array = drawing.get("phase_frame_ranges", layout.get("phase_frame_ranges", []))
+		sprite.frame = attack_frame(fighter.active_attack, fighter.state, display_attack_tick, frames, ranges, weights)
+		if fighter.active_attack.uses_overhead_sweep and effects != null:
+			# One drawing can span several ticks. Reconstruct the two actual
+			# previous poses even on a client that skipped display samples.
+			effects.sweep_history.clear()
+			var active_tick := display_attack_tick
+			if fighter.state == FighterController.State.ATTACK_RECOVERY:
+				active_tick = fighter.active_attack.active_ticks
+			for age in range(1, mini(2, active_tick) + 1):
+				effects.sweep_history.append(attack_frame(fighter.active_attack, FighterController.State.ATTACK_ACTIVE, active_tick - age, frames, ranges, weights))
 	elif shown == &"guard" and layout.has("state_hold_frame"):
 		# Stop before the approved sheet's release poses, regardless of looping flags.
 		var index := playback_frame(_elapsed, sprite.sprite_frames.get_animation_speed(shown), 0, frames, weights, false)

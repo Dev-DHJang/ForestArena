@@ -1,6 +1,7 @@
 extends Node2D
 ## Read-only cloth and claw trails. Hit detection remains in FighterController.
 const ClawPaths := preload("res://scripts/claw_attack_paths.gd")
+const Sweep := preload("res://scripts/scarf_sweep_geometry.gd")
 const ScarfPaths := preload("res://scripts/scarf_attack_paths.gd")
 const SCARF_TEXTURE_ID := "fa.ui.menu.v07.character.ja-hyun"
 # The fallback coordinates below were inspected only on these exact drawings.
@@ -23,6 +24,7 @@ var sprite: AnimatedSprite2D
 # Supplied by the read-only presentation for the exact hashed artwork entry.
 var frame_anchors: Array = []
 var phase_frame_ranges: Array = []
+var sweep_history: Array[int] = []
 var artwork_sha256 := ""
 # Optional client display clock; never written back into the fighter.
 var presentation_phase_tick := -1
@@ -99,25 +101,31 @@ func scarf_afterimages() -> Array[Dictionary]:
 	if fighter == null or fighter.active_attack == null or sprite == null or phase_frame_ranges.size() != 3: return traces
 	if fighter.state not in [FighterController.State.ATTACK_ACTIVE, FighterController.State.ATTACK_RECOVERY]: return traces
 	var first := int(phase_frame_ranges[1][0])
-	var last := int(phase_frame_ranges[1][1]) - 1
 	var recovering := fighter.state == FighterController.State.ATTACK_RECOVERY
-	var frame := last if recovering else sprite.frame
 	var fade := maxf(0, 1.0 - _attack_tick() / 5.0) if recovering else 1.0
-	if frame < first or frame > last or frame >= frame_anchors.size() or fade <= 0: return traces
+	if sprite.frame < first or sprite.frame >= frame_anchors.size() or fade <= 0: return traces
 	var body := fighter._stats().standing_body
 	var tick := fighter.active_attack.active_ticks if recovering else _attack_tick() + 1
 	var foot := Vector2(0, fighter.ground_contact_offset_y())
-	for age in 3:
-		if frame - age < first: continue
-		var row: Dictionary = frame_anchors[frame - age]
+	var direction := Vector2(-1 if sprite.flip_h else 1, 1)
+	for age in range(sweep_history.size() + 1):
+		var frame: int = sprite.frame if age == 0 else sweep_history[age - 1]
+		if frame >= frame_anchors.size(): continue
+		var row: Dictionary = frame_anchors[frame]
 		if not _valid_pixel_point(row.get("scarf_hand")): continue
-		var grip := _anchor(_pixel_point(row.scarf_hand))
-		var tip := preload("res://scripts/scarf_sweep_geometry.gd").tip(body, maxi(0, tick - age))
-		tip.x *= -1.0 if sprite.flip_h else 1.0
-		tip = grip.lerp(foot + tip, fade)
-		var control := Vector2(lerpf(grip.x, tip.x, 0.45), lerpf(grip.y, tip.y, 0.65))
+		var hand := _pixel_point(row.scarf_hand)
+		var grip := _anchor(hand)
+		if _valid_pixel_point(row.get("body_root")):
+			grip = foot + (hand - _pixel_point(row.body_root)) * sprite.scale * direction
+		var sample_tick := tick - age
+		var tip := grip.lerp(foot + Sweep.tip(body, sample_tick) * direction, fade)
+		# Lead the free end with the middle of the cloth. The centred
+		# difference goes to zero at each reversal and mirrors with the pose.
+		var travel := Sweep.tip(body, sample_tick + 1) - Sweep.tip(body, sample_tick - 1)
+		var bend := (travel * direction * 0.58).limit_length(grip.distance_to(tip) * 0.78)
+		var control := grip.lerp(tip, 0.45) + bend
 		traces.append({"start":grip,"control":control,"tip":tip,"width":3.0 - age * 0.6,
-			"opacity":[0.9,0.36,0.17][age] * fade,"from":0.0,"to":1.0,"frame":frame-age,"age":age})
+			"opacity":[0.9,0.30,0.12][age] * fade,"from":0.0,"to":1.0,"frame":frame,"age":age})
 	return traces
 
 
@@ -278,13 +286,16 @@ func _draw() -> void:
 			return
 		if attack.uses_overhead_sweep:
 			var traces := scarf_afterimages()
-			traces.reverse()
-			for trace: Dictionary in traces:
-				if trace.age > 0:
+			var drawn_frame := sprite.frame
+			for index in range(1, traces.size()):
+				var trace: Dictionary = traces[index]
+				if trace.frame != drawn_frame:
 					_draw_arm_echo(trace)
-					_scarf_afterimage(trace)
-				else:
-					_cloth(trace.start, trace.control, trace.tip, trace.opacity, 0.52, 1.2, true)
+					drawn_frame = trace.frame
+				_scarf_afterimage(trace)
+			if not traces.is_empty():
+				var cloth: Dictionary = traces[0]
+				_cloth(cloth.start, cloth.control, cloth.tip, cloth.opacity, 0.48, 4.0, true)
 		elif attack.action_id == &"attack_heavy" and attack.activation_context == AttackData.ActivationContext.AIR:
 			if preparing or not anchors.has("scarf_hand"): return
 			# The one tail held by the attacking hand continues the drawn downward

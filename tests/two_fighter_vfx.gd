@@ -34,12 +34,18 @@ func run() -> void:
 				if attack.uses_overhead_sweep: fighter.active_attack = attack
 			fighter.state = FighterController.State.ATTACK_ACTIVE
 			fighter.facing = 1
-			for tick in 12:
+			var previous: Array[Dictionary] = []
+			for tick in fighter.active_attack.active_ticks:
 				fighter.attack_phase_tick = tick
 				visual.sync_visual(0)
 				var traces: Array[Dictionary] = effect.scarf_afterimages()
 				check(not traces.is_empty(),"cloth follows the hand throughout active swings")
 				if traces.is_empty(): continue
+				check(traces.size() == 1 + mini(tick, 2), "sweep history is measured in simulation ticks")
+				for age in range(1, traces.size()):
+					var prior: Dictionary = previous[tick - age]
+					check(traces[age].frame == prior.frame and traces[age].start.is_equal_approx(prior.start) and traces[age].tip.is_equal_approx(prior.tip), "trail uses the previous pose, grip and cloth tip together")
+				previous.append(traces[0])
 				var body := fighter._stats().standing_body
 				var tip: Vector2 = traces[0].tip - Vector2(0, fighter.ground_contact_offset_y())
 				if tick == 2: check(is_equal_approx(tip.y,-1.5 * body.y),"overhead tip reaches half a height above crown")
