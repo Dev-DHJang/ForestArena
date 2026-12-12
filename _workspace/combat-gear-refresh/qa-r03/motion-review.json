@@ -1,0 +1,826 @@
+{
+  "schema_version": 1,
+  "reviewer": "combo",
+  "sources": {
+    "_workspace/combat-gear-refresh/motions/catalog.json": "51369dc9bd9b9efd854b6d56fec890cf981f667095c34bb2c056f6eba2e68291",
+    "_workspace/combat-gear-refresh/motions/ja-hyun__equipment_yoyo_air.png": "edf215fe33caaa232e6541c045d732caf37840f99db5f3daa4edb6f399d09cc4",
+    "_workspace/combat-gear-refresh/motions/ja-hyun__equipment_yoyo_air.tres": "883d9a1b66583b02c966a3adf0d8183db2863e19ab7c611f914d5691a0caac65",
+    "_workspace/combat-gear-refresh/motions/ja-hyun__equipment_yoyo_ground.png": "c9a1268adae776c190327b532de12dc6fb6f50dd603e44ca5dc4a105ea45c908",
+    "_workspace/combat-gear-refresh/motions/ja-hyun__equipment_yoyo_ground.tres": "f1818813fa4ff722988b277a5e806997cafc84bc4e12c165ebece2a378189ba9",
+    "_workspace/combat-gear-refresh/motions/ja-hyun__special_scarf_sweep.png": "fdfc936875343b4e90fc7277ad2456c28e281d4568b2055d02a0c4f00321a5e4",
+    "_workspace/combat-gear-refresh/motions/ja-hyun__special_scarf_sweep.tres": "793c8ced8e1cb4178d97c344a821a1e5a8c3f7151a53bb659cd9804c5235bffc",
+    "_workspace/combat-gear-refresh/motions/nabi__equipment_yoyo_air.png": "8298a5a765b5b2989e82420d875e6db835868810172a25f4540771bc6d787d53",
+    "_workspace/combat-gear-refresh/motions/nabi__equipment_yoyo_air.tres": "3853eb2f65da6cbe91da589aea16e710432adff84cbea1eb4de7ea79ca6643e2",
+    "_workspace/combat-gear-refresh/motions/nabi__equipment_yoyo_ground.png": "896621b7738de9d15ba45e49bb084d223ffaf977f01b036ecc7ef233207f6790",
+    "_workspace/combat-gear-refresh/motions/nabi__equipment_yoyo_ground.tres": "f048bdb629fc205045ad64a98ce6b32ab147c117aa3c7668a2467c60605e521a",
+    "_workspace/combat-gear-refresh/motions/scope.json": "acc5f70be2d73aad0519efdfe360c5873f502e7eefc297fff42e5c0ea872b0b3",
+    "assets/character/ja-hyun/character.tres": "c1f3cb55c380f0b169cb6fbb7d385e63a7b7b69216b782a8ab619c5b4a12ba96",
+    "assets/character/manifest.json": "b26820ce0e80afe875f346a8600665e3196600364455cca677dcdb4b26972ba9",
+    "assets/character/nabi/character.tres": "bebc20853757c9abce6bc108a2a7cf9ffa63d025ae788282080dec9fb9c61356",
+    "assets/combat/movesets/two_fighter_ja_hyun_moveset.tres": "cccdb4666edff27072f7766a4660c3e046bdbdf7237a060c983b6d111a9540c6",
+    "assets/combat/movesets/two_fighter_nabi_moveset.tres": "6a73ae14060551e5bc9090870b2ec4f08527bcd4fbbff5fafac8e187fd5fc07b",
+    "assets/loadouts/pebble_yoyo_accessory.tres": "178e5142c77514ab4c0ce2c01f3cfd99656698fd301445ba59c4120846ff14e7",
+    "docs/contracts/attack-system-v01.json": "f0e11986f0b68b6aab18619466b79ca9f58fae4ec25014e38cb0f1a2e8eebbe7",
+    "docs/gameplay/combat.md": "b43a1c039e6c2523eb268892989165e3a06a7dbcabc2599ca72452198296bf8d",
+    "docs/gameplay/pebble-yoyo.md": "42f0bcf317441d0e4d23a53d56ef3d82c565a257a23751ceda12c2f11d707618",
+    "forest_arena/data/character_display_layout_v01.json": "2bb29521bed7449f91e22aad551323c3280f2825eaa8202660182f71d3c274ea",
+    "scripts/data/accessory_ability_data.gd": "2c0cc0475e2bb68f9b90e2dce16e91aa853e5f572f4585d36d926bf19c3f70c1",
+    "scripts/data/attack_data.gd": "1b892a1a565e23fbe4b1c24622da61c332f17652f54f0721c47ff66dcd3fa0a5",
+    "scripts/data/combat_rules.gd": "60651f6283714d382efd41cca16fd7454021ac5258652fa21016dce6b1f5e808",
+    "scripts/equipment_visual.gd": "447dfbc48cd1c452dbdc339b451ea4db69c5f537afbccbab6cc5d14c76939e91",
+    "scripts/fighter_attack_effects.gd": "9580e3b4167728dcf7b1a54ca01549146445f3488a45f7e1258e6faf18c3b553",
+    "scripts/fighter_controller.gd": "18605db76a5821d07acaac0f5fdf3948620d846bc21df59869e71e30ae8e84a4",
+    "scripts/hit_resolver.gd": "017036726149aa5bead775bc3d29fc8c4c15e092d81d236e14e8fdaccc5d41ed",
+    "scripts/local_fighter_presentation.gd": "54c5858be9e8aa1b636f57d38fd9b7b4ce8702e6f4592aa3aca94b14f1f88a51",
+    "scripts/match_controller.gd": "08957799759d0d02f97e12a00840004a21b03618b211158c17f6529365bd37e6",
+    "tools/forest_arena/motion_layout.py": "64ef966a8887211c7b3cf68b5f6bf082cd621fe34cbc43bece22aa52a82235c5",
+    "tools/forest_arena/motion_review_candidate_frames.gd": "9d0282f42e5f83a239d3e2aeb418e09709aabe98743547d9e216f7b6d6d85bb4",
+    "tools/forest_arena/motion_review_candidates.py": "8a5372f535f33462086666693d434146d37ae195aed7ec919a110cc924328e79",
+    "tools/forest_arena/motion_review_timeline.gd": "1e7dc43c714280878c1a75fff213bd28899bf0f9d149e70a4f44825a2f877eb3",
+    "tools/forest_arena/review_motion_actions.py": "8cfe59d490251bc01eb87d4420ec8bdd24a5612ca132626fa9703481b864f2f9",
+    "_workspace/combat-gear-refresh/motions/playback/index.html": "ba5401ed314a858ecf616a3c4be0b5b9af3d9aaaaf4899e896273fd96c8ff766",
+    "_workspace/combat-gear-refresh/motions/playback/ja-hyun__equipment_yoyo_air-left.mp4": "cc0f7902224864a54affb312c9a61b19d6fea5f0f9ba2c18e586d825031b119e",
+    "_workspace/combat-gear-refresh/motions/playback/ja-hyun__equipment_yoyo_air.mp4": "ea53a95d257f53b8347769c0a2f7efc5b2773854528fced85a9abe4987ed466d",
+    "_workspace/combat-gear-refresh/motions/playback/ja-hyun__equipment_yoyo_ground-left.mp4": "ddbf5cdbdc4532c40920e1e76f4e87a9b24003344fbac846cb28c9b81c187458",
+    "_workspace/combat-gear-refresh/motions/playback/ja-hyun__equipment_yoyo_ground.mp4": "7bb6bd410e38b495bb9cd42aceb22d376fdc0c673db5f9a4485e622de8cbc9a2",
+    "_workspace/combat-gear-refresh/motions/playback/ja-hyun__special_scarf_sweep-left.mp4": "550ee42177687cebfded8c7e2cc662025e45b0d72f35eaf7355cede93760712d",
+    "_workspace/combat-gear-refresh/motions/playback/ja-hyun__special_scarf_sweep.mp4": "26156ed9d4774e0bef9e940ea17cf47787832dac3615e7a4f9ffadb3bd44b7f5",
+    "_workspace/combat-gear-refresh/motions/playback/measurements.json": "e58b32504093684dd0784eba63a4cccdcb999e6e372d90b10952ad26f7d71f2e",
+    "_workspace/combat-gear-refresh/motions/playback/nabi__equipment_yoyo_air-left.mp4": "510ab8757a2802e5c4dac5ed92814186845fd395613477cb47be06715f71d66f",
+    "_workspace/combat-gear-refresh/motions/playback/nabi__equipment_yoyo_air.mp4": "a87b6ff05b1882ef356702732bde83c773d5f84bf0917db828ceb64502274cbb",
+    "_workspace/combat-gear-refresh/motions/playback/nabi__equipment_yoyo_ground-left.mp4": "263e57c3243f8ddce86e6954d710c9f18f55303de900ba3d5e80f6eee59a7a0d",
+    "_workspace/combat-gear-refresh/motions/playback/nabi__equipment_yoyo_ground.mp4": "43deed56086f611d5102e38380baf81d32d3b76b9a2843cb6d51bbc460e8d9c9"
+  },
+  "timeline_sha256": "234530e7217459a709bb2c9bcb6e751a829c56ed96f143ac859497ec867a7f4a",
+  "motions": [
+    {
+      "character_id": "ja-hyun",
+      "motion": "equipment_yoyo_air",
+      "path": "_workspace/combat-gear-refresh/motions/ja-hyun__equipment_yoyo_air.png",
+      "sha256": "edf215fe33caaa232e6541c045d732caf37840f99db5f3daa4edb6f399d09cc4",
+      "sprite_frames_path": "_workspace/combat-gear-refresh/motions/ja-hyun__equipment_yoyo_air.tres",
+      "sprite_frames_sha256": "883d9a1b66583b02c966a3adf0d8183db2863e19ab7c611f914d5691a0caac65",
+      "expected_action": "손목을 당겼다가 손을 펴서 요요를 던지고 돌아오는 원반을 손안에서 받는다.",
+      "action_source": "docs/gameplay/pebble-yoyo.md",
+      "action_source_sha256": "42f0bcf317441d0e4d23a53d56ef3d82c565a257a23751ceda12c2f11d707618",
+      "materials": {
+        "boards/ja-hyun__equipment_yoyo_air.jpg": "5871c49ff1cee061326b876613c53bd21fdd96d728befd51a041966cb2a56f95",
+        "sheets/ja-hyun__equipment_yoyo_air.png": "edf215fe33caaa232e6541c045d732caf37840f99db5f3daa4edb6f399d09cc4"
+      },
+      "runtime_variants": [
+        {
+          "attack_id": "state:equipment_yoyo_air",
+          "sequence": [
+            [
+              0,
+              "startup",
+              "equipment_yoyo_air",
+              33.3333333333334
+            ],
+            [
+              1,
+              "startup",
+              "equipment_yoyo_air",
+              33.3333333333334
+            ],
+            [
+              2,
+              "startup",
+              "equipment_yoyo_air",
+              33.3333333333334
+            ],
+            [
+              3,
+              "extend",
+              "equipment_yoyo_air",
+              66.6666666666668
+            ],
+            [
+              4,
+              "extend",
+              "equipment_yoyo_air",
+              66.6666666666668
+            ],
+            [
+              5,
+              "extend",
+              "equipment_yoyo_air",
+              66.6666666666668
+            ],
+            [
+              6,
+              "extend",
+              "equipment_yoyo_air",
+              50.0000000000001
+            ],
+            [
+              7,
+              "extend",
+              "equipment_yoyo_air",
+              50.0000000000001
+            ],
+            [
+              8,
+              "return",
+              "equipment_yoyo_air",
+              66.6666666666668
+            ],
+            [
+              9,
+              "return",
+              "equipment_yoyo_air",
+              66.6666666666668
+            ],
+            [
+              10,
+              "return",
+              "equipment_yoyo_air",
+              66.6666666666668
+            ],
+            [
+              11,
+              "return",
+              "equipment_yoyo_air",
+              50.0000000000001
+            ],
+            [
+              12,
+              "return",
+              "equipment_yoyo_air",
+              50.0000000000001
+            ],
+            [
+              13,
+              "recovery",
+              "equipment_yoyo_air",
+              33.3333333333334
+            ],
+            [
+              14,
+              "recovery",
+              "equipment_yoyo_air",
+              33.3333333333334
+            ],
+            [
+              15,
+              "recovery",
+              "equipment_yoyo_air",
+              33.3333333333334
+            ]
+          ]
+        }
+      ],
+      "checks": {
+        "all_frames": true,
+        "normal_playback": true,
+        "slow_playback": true,
+        "runtime_timing": true,
+        "mirrored": true,
+        "small_scale": true
+      },
+      "status": "pass",
+      "observations": "무릎을 접고 떠 있는 상태로 손목을 뒤로 감았다 펴고, 원반이 돌아올 때 팔을 접어 잡는다. 양방향 경기에서 손과 원반 사이 거리는 첫 전개 12.17, 최대 219, 마지막 회수 0으로 이어진다. 작은 화면에서도 줄이 움직이는 방향을 읽을 수 있다.",
+      "issues": [],
+      "drafts": [],
+      "asset_type": "animation-candidate",
+      "reuse_approved_runtime": false
+    },
+    {
+      "character_id": "ja-hyun",
+      "motion": "equipment_yoyo_ground",
+      "path": "_workspace/combat-gear-refresh/motions/ja-hyun__equipment_yoyo_ground.png",
+      "sha256": "c9a1268adae776c190327b532de12dc6fb6f50dd603e44ca5dc4a105ea45c908",
+      "sprite_frames_path": "_workspace/combat-gear-refresh/motions/ja-hyun__equipment_yoyo_ground.tres",
+      "sprite_frames_sha256": "f1818813fa4ff722988b277a5e806997cafc84bc4e12c165ebece2a378189ba9",
+      "expected_action": "손목을 당겼다가 손을 펴서 요요를 던지고 돌아오는 원반을 손안에서 받는다.",
+      "action_source": "docs/gameplay/pebble-yoyo.md",
+      "action_source_sha256": "42f0bcf317441d0e4d23a53d56ef3d82c565a257a23751ceda12c2f11d707618",
+      "materials": {
+        "boards/ja-hyun__equipment_yoyo_ground.jpg": "d44402b62129fdd12cc97fc96f1e204cee192740e2c566f5b08de634000a6802",
+        "sheets/ja-hyun__equipment_yoyo_ground.png": "c9a1268adae776c190327b532de12dc6fb6f50dd603e44ca5dc4a105ea45c908"
+      },
+      "runtime_variants": [
+        {
+          "attack_id": "state:equipment_yoyo_ground",
+          "sequence": [
+            [
+              0,
+              "startup",
+              "equipment_yoyo_ground",
+              33.3333333333334
+            ],
+            [
+              1,
+              "startup",
+              "equipment_yoyo_ground",
+              33.3333333333334
+            ],
+            [
+              2,
+              "startup",
+              "equipment_yoyo_ground",
+              33.3333333333334
+            ],
+            [
+              3,
+              "extend",
+              "equipment_yoyo_ground",
+              66.6666666666668
+            ],
+            [
+              4,
+              "extend",
+              "equipment_yoyo_ground",
+              66.6666666666668
+            ],
+            [
+              5,
+              "extend",
+              "equipment_yoyo_ground",
+              66.6666666666668
+            ],
+            [
+              6,
+              "extend",
+              "equipment_yoyo_ground",
+              50.0000000000001
+            ],
+            [
+              7,
+              "extend",
+              "equipment_yoyo_ground",
+              50.0000000000001
+            ],
+            [
+              8,
+              "return",
+              "equipment_yoyo_ground",
+              66.6666666666668
+            ],
+            [
+              9,
+              "return",
+              "equipment_yoyo_ground",
+              66.6666666666668
+            ],
+            [
+              10,
+              "return",
+              "equipment_yoyo_ground",
+              66.6666666666668
+            ],
+            [
+              11,
+              "return",
+              "equipment_yoyo_ground",
+              50.0000000000001
+            ],
+            [
+              12,
+              "return",
+              "equipment_yoyo_ground",
+              50.0000000000001
+            ],
+            [
+              13,
+              "recovery",
+              "equipment_yoyo_ground",
+              33.3333333333334
+            ],
+            [
+              14,
+              "recovery",
+              "equipment_yoyo_ground",
+              33.3333333333334
+            ],
+            [
+              15,
+              "recovery",
+              "equipment_yoyo_ground",
+              33.3333333333334
+            ]
+          ]
+        }
+      ],
+      "checks": {
+        "all_frames": true,
+        "normal_playback": true,
+        "slow_playback": true,
+        "runtime_timing": true,
+        "mirrored": true,
+        "small_scale": true
+      },
+      "status": "pass",
+      "observations": "발을 디딘 채 손목을 뒤로 감았다 펴고, 원반이 돌아올 때 팔을 접어 잡는다. 양방향 경기에서 손과 원반 사이 거리는 첫 전개 12.17, 최대 219, 마지막 회수 0으로 이어진다. 작은 화면에서도 줄이 움직이는 방향을 읽을 수 있다.",
+      "issues": [],
+      "drafts": [],
+      "asset_type": "animation-candidate",
+      "reuse_approved_runtime": false
+    },
+    {
+      "character_id": "ja-hyun",
+      "motion": "special_scarf_sweep",
+      "path": "_workspace/combat-gear-refresh/motions/ja-hyun__special_scarf_sweep.png",
+      "sha256": "fdfc936875343b4e90fc7277ad2456c28e281d4568b2055d02a0c4f00321a5e4",
+      "sprite_frames_path": "_workspace/combat-gear-refresh/motions/ja-hyun__special_scarf_sweep.tres",
+      "sprite_frames_sha256": "793c8ced8e1cb4178d97c344a821a1e5a8c3f7151a53bb659cd9804c5235bffc",
+      "expected_action": "발을 딛고 팔·손목이 좌우로 빠르게 왕복하며 천 끝이 뒤따른다.",
+      "action_source": "docs/gameplay/combat.md",
+      "action_source_sha256": "b43a1c039e6c2523eb268892989165e3a06a7dbcabc2599ca72452198296bf8d",
+      "materials": {
+        "boards/ja-hyun__special_scarf_sweep.jpg": "4a9c1f73e9208ac5f87a560f60720248d4017b340604d432bc6422bcd662f328",
+        "sheets/ja-hyun__special_scarf_sweep.png": "fdfc936875343b4e90fc7277ad2456c28e281d4568b2055d02a0c4f00321a5e4"
+      },
+      "runtime_variants": [
+        {
+          "attack_id": "ja-hyun-special",
+          "sequence": [
+            [
+              0,
+              "startup",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              1,
+              "startup",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              2,
+              "startup",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              3,
+              "startup",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              4,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              5,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              6,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              7,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              8,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              9,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              10,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              11,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              12,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              13,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              14,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              15,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              16,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              17,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              18,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              19,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              20,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              21,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              22,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              23,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              24,
+              "recovery",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              25,
+              "recovery",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              26,
+              "recovery",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              27,
+              "recovery",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              28,
+              "recovery",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              29,
+              "recovery",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              30,
+              "recovery",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              31,
+              "recovery",
+              "special_scarf_sweep",
+              50.0000000000001
+            ]
+          ]
+        }
+      ],
+      "checks": {
+        "all_frames": true,
+        "normal_playback": true,
+        "slow_playback": true,
+        "runtime_timing": true,
+        "mirrored": true,
+        "small_scale": true
+      },
+      "status": "pass",
+      "observations": "32개 그림과 양방향 경기에서 디딘 발을 축으로 양팔이 몸 앞을 교차한다. 장갑 잔상이 방향 전환까지 따라오고 머리 위 푸른 천 끝이 온전히 보인다. 마지막에는 천과 팔이 몸 쪽으로 돌아온다.",
+      "issues": [],
+      "drafts": [],
+      "asset_type": "animation-candidate",
+      "reuse_approved_runtime": false
+    },
+    {
+      "character_id": "nabi",
+      "motion": "equipment_yoyo_air",
+      "path": "_workspace/combat-gear-refresh/motions/nabi__equipment_yoyo_air.png",
+      "sha256": "8298a5a765b5b2989e82420d875e6db835868810172a25f4540771bc6d787d53",
+      "sprite_frames_path": "_workspace/combat-gear-refresh/motions/nabi__equipment_yoyo_air.tres",
+      "sprite_frames_sha256": "3853eb2f65da6cbe91da589aea16e710432adff84cbea1eb4de7ea79ca6643e2",
+      "expected_action": "손목을 당겼다가 손을 펴서 요요를 던지고 돌아오는 원반을 손안에서 받는다.",
+      "action_source": "docs/gameplay/pebble-yoyo.md",
+      "action_source_sha256": "42f0bcf317441d0e4d23a53d56ef3d82c565a257a23751ceda12c2f11d707618",
+      "materials": {
+        "boards/nabi__equipment_yoyo_air.jpg": "2884dcfa79a41e18ee68348388fbef3ed95284c67711107ccb318b1ecd78ae7b",
+        "sheets/nabi__equipment_yoyo_air.png": "8298a5a765b5b2989e82420d875e6db835868810172a25f4540771bc6d787d53"
+      },
+      "runtime_variants": [
+        {
+          "attack_id": "state:equipment_yoyo_air",
+          "sequence": [
+            [
+              0,
+              "startup",
+              "equipment_yoyo_air",
+              33.3333333333334
+            ],
+            [
+              1,
+              "startup",
+              "equipment_yoyo_air",
+              33.3333333333334
+            ],
+            [
+              2,
+              "startup",
+              "equipment_yoyo_air",
+              33.3333333333334
+            ],
+            [
+              3,
+              "extend",
+              "equipment_yoyo_air",
+              66.6666666666668
+            ],
+            [
+              4,
+              "extend",
+              "equipment_yoyo_air",
+              66.6666666666668
+            ],
+            [
+              5,
+              "extend",
+              "equipment_yoyo_air",
+              66.6666666666668
+            ],
+            [
+              6,
+              "extend",
+              "equipment_yoyo_air",
+              50.0000000000001
+            ],
+            [
+              7,
+              "extend",
+              "equipment_yoyo_air",
+              50.0000000000001
+            ],
+            [
+              8,
+              "return",
+              "equipment_yoyo_air",
+              66.6666666666668
+            ],
+            [
+              9,
+              "return",
+              "equipment_yoyo_air",
+              66.6666666666668
+            ],
+            [
+              10,
+              "return",
+              "equipment_yoyo_air",
+              66.6666666666668
+            ],
+            [
+              11,
+              "return",
+              "equipment_yoyo_air",
+              50.0000000000001
+            ],
+            [
+              12,
+              "return",
+              "equipment_yoyo_air",
+              50.0000000000001
+            ],
+            [
+              13,
+              "recovery",
+              "equipment_yoyo_air",
+              33.3333333333334
+            ],
+            [
+              14,
+              "recovery",
+              "equipment_yoyo_air",
+              33.3333333333334
+            ],
+            [
+              15,
+              "recovery",
+              "equipment_yoyo_air",
+              33.3333333333334
+            ]
+          ]
+        }
+      ],
+      "checks": {
+        "all_frames": true,
+        "normal_playback": true,
+        "slow_playback": true,
+        "runtime_timing": true,
+        "mirrored": true,
+        "small_scale": true
+      },
+      "status": "pass",
+      "observations": "무릎을 접고 떠 있는 상태로 손목을 뒤로 감았다 펴고, 원반이 돌아올 때 팔을 접어 잡는다. 양방향 경기에서 손과 원반 사이 거리는 첫 전개 11.67, 최대 210, 마지막 회수 0으로 이어진다. 작은 화면에서도 줄이 움직이는 방향을 읽을 수 있다.",
+      "issues": [],
+      "drafts": [],
+      "asset_type": "animation-candidate",
+      "reuse_approved_runtime": false
+    },
+    {
+      "character_id": "nabi",
+      "motion": "equipment_yoyo_ground",
+      "path": "_workspace/combat-gear-refresh/motions/nabi__equipment_yoyo_ground.png",
+      "sha256": "896621b7738de9d15ba45e49bb084d223ffaf977f01b036ecc7ef233207f6790",
+      "sprite_frames_path": "_workspace/combat-gear-refresh/motions/nabi__equipment_yoyo_ground.tres",
+      "sprite_frames_sha256": "f048bdb629fc205045ad64a98ce6b32ab147c117aa3c7668a2467c60605e521a",
+      "expected_action": "손목을 당겼다가 손을 펴서 요요를 던지고 돌아오는 원반을 손안에서 받는다.",
+      "action_source": "docs/gameplay/pebble-yoyo.md",
+      "action_source_sha256": "42f0bcf317441d0e4d23a53d56ef3d82c565a257a23751ceda12c2f11d707618",
+      "materials": {
+        "boards/nabi__equipment_yoyo_ground.jpg": "202360b8e3671d8668760e8f63b7bb7fb60bc25c3867110376b57f228a4ff3c1",
+        "sheets/nabi__equipment_yoyo_ground.png": "896621b7738de9d15ba45e49bb084d223ffaf977f01b036ecc7ef233207f6790"
+      },
+      "runtime_variants": [
+        {
+          "attack_id": "state:equipment_yoyo_ground",
+          "sequence": [
+            [
+              0,
+              "startup",
+              "equipment_yoyo_ground",
+              33.3333333333334
+            ],
+            [
+              1,
+              "startup",
+              "equipment_yoyo_ground",
+              33.3333333333334
+            ],
+            [
+              2,
+              "startup",
+              "equipment_yoyo_ground",
+              33.3333333333334
+            ],
+            [
+              3,
+              "extend",
+              "equipment_yoyo_ground",
+              66.6666666666668
+            ],
+            [
+              4,
+              "extend",
+              "equipment_yoyo_ground",
+              66.6666666666668
+            ],
+            [
+              5,
+              "extend",
+              "equipment_yoyo_ground",
+              66.6666666666668
+            ],
+            [
+              6,
+              "extend",
+              "equipment_yoyo_ground",
+              50.0000000000001
+            ],
+            [
+              7,
+              "extend",
+              "equipment_yoyo_ground",
+              50.0000000000001
+            ],
+            [
+              8,
+              "return",
+              "equipment_yoyo_ground",
+              66.6666666666668
+            ],
+            [
+              9,
+              "return",
+              "equipment_yoyo_ground",
+              66.6666666666668
+            ],
+            [
+              10,
+              "return",
+              "equipment_yoyo_ground",
+              66.6666666666668
+            ],
+            [
+              11,
+              "return",
+              "equipment_yoyo_ground",
+              50.0000000000001
+            ],
+            [
+              12,
+              "return",
+              "equipment_yoyo_ground",
+              50.0000000000001
+            ],
+            [
+              13,
+              "recovery",
+              "equipment_yoyo_ground",
+              33.3333333333334
+            ],
+            [
+              14,
+              "recovery",
+              "equipment_yoyo_ground",
+              33.3333333333334
+            ],
+            [
+              15,
+              "recovery",
+              "equipment_yoyo_ground",
+              33.3333333333334
+            ]
+          ]
+        }
+      ],
+      "checks": {
+        "all_frames": true,
+        "normal_playback": true,
+        "slow_playback": true,
+        "runtime_timing": true,
+        "mirrored": true,
+        "small_scale": true
+      },
+      "status": "pass",
+      "observations": "발을 디딘 채 손목을 뒤로 감았다 펴고, 원반이 돌아올 때 팔을 접어 잡는다. 양방향 경기에서 손과 원반 사이 거리는 첫 전개 11.67, 최대 210, 마지막 회수 0으로 이어진다. 작은 화면에서도 줄이 움직이는 방향을 읽을 수 있다.",
+      "issues": [],
+      "drafts": [],
+      "asset_type": "animation-candidate",
+      "reuse_approved_runtime": false
+    }
+  ],
+  "candidate_selection": {
+    "catalog_path": "_workspace/combat-gear-refresh/motions/catalog.json",
+    "catalog_sha256": "51369dc9bd9b9efd854b6d56fec890cf981f667095c34bb2c056f6eba2e68291",
+    "scope_path": "_workspace/combat-gear-refresh/motions/scope.json",
+    "scope_sha256": "acc5f70be2d73aad0519efdfe360c5873f502e7eefc297fff42e5c0ea872b0b3",
+    "approval_status": "pending"
+  },
+  "reviewer_role": "qa",
+  "approval_status": "pending",
+  "evidence_sha256": {
+    "index.html": "e4cae009508bad682566a02f2f455e49d7380a3912f61a29e1540090a7dafed3",
+    "timeline.json": "234530e7217459a709bb2c9bcb6e751a829c56ed96f143ac859497ec867a7f4a"
+  }
+}
