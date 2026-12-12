@@ -219,10 +219,10 @@ func rooms(notice: String) -> void:
 	panel(Rect2(880, 129, 336, 451))
 	label("초대 코드로 입장", Rect2(900, 151, 295, 38), 23, STYLE.GOLD)
 	button("초대 코드로 참가", app._show_lan_join, Rect2(900, 210, 296, 72), false, false, 20)
-	label("방장이 전달한 FA5 전체 코드를 사용합니다.", Rect2(900, 301, 296, 84), 18, STYLE.MUTED)
+	label("방장이 전달한 FA6 전체 코드를 사용합니다.", Rect2(900, 301, 296, 84), 18, STYLE.MUTED)
 	button("방 만들기", app._show_lan_host, Rect2(900, 488, 296, 72), true, false, 22)
 	button("새로고침", app._refresh_menu09_rooms, Rect2(64, 612, 174, 72), false, false, 20)
-	label("LAN 방 만들기에는 Mac 서버의 FAH5 연결 코드가 필요합니다.", Rect2(257, 636, 960, 42), 18, STYLE.MUTED)
+	label("LAN 방 만들기에는 Mac 서버의 FAH6 연결 코드가 필요합니다.", Rect2(257, 636, 960, 42), 18, STYLE.MUTED)
 
 func rank() -> void:
 	heading("랭킹대전", "시즌 · 점수 · 승급 · 보상 · 매칭 운영은 미정", app._show_home)

@@ -107,7 +107,7 @@ func attack_by_action(fighter: FighterController, action: StringName, air := fal
 
 
 func _test_data() -> void:
-	check(RULES.is_valid_definition() and RULES.schema_version == 5 and RULES.simplified_combat and RULES.special_cooldown_ticks == 300, "new explicit rules v5")
+	check(RULES.is_valid_definition() and RULES.schema_version == 5 and RULES.simplified_combat and RULES.special_cooldown_ticks == 0, "new explicit rules v5")
 	check(not (load("res://assets/combat/phase1_combat_rules.tres") as CombatRules).simplified_combat, "legacy rules stay separate")
 	check(JA.is_valid_definition() and NABI.is_valid_definition(), "new movesets validate")
 	check(JA.combo_count == 4 and NABI.combo_count == 3, "new four/three-stage combos")
@@ -219,7 +219,7 @@ func _test_air_budget_and_timeout() -> void:
 	move_to_air(Vector2(600, 250), Vector2(900, 250))
 	press(controller.player, &"attack_special")
 	steps(1)
-	check(controller.player.active_attack == null and controller.player.runtime_state.special_cooldown_ticks == 0, "airborne special is rejected without cooldown")
+	check(controller.player.active_attack == null and controller.player.runtime_state.special_gauge == 20, "airborne special preserves both charges")
 
 
 func _test_slam_landing() -> void:
@@ -269,9 +269,16 @@ func _test_pulses() -> void:
 	setup()
 	var source := controller.player
 	var right := controller.training_dummy
-	right.global_position = Vector2(800, 572)
-	var left := extra(&"left-target", Vector2(400, 572))
-	var up := extra(&"up-target", Vector2(600, 300))
+	right.global_position = Vector2(688, 572)
+	var left := extra(&"left-target", Vector2(512, 572))
+	var up := extra(&"up-target", Vector2(600, 491))
+	var body := source._stats().standing_body
+	var foot_y := source.ground_contact_offset_y()
+	var bands := preload("res://scripts/scarf_sweep_geometry.gd").swept_boxes(body, foot_y)
+	var bounds := bands[0]
+	for band: Rect2 in bands: bounds = bounds.merge(band)
+	check(is_equal_approx(bounds.position.x,-2*body.x) and is_equal_approx(bounds.end.x,2*body.x) and is_equal_approx(bounds.position.y,foot_y-1.5*body.y),"horizontal and overhead swing boundaries in standing-body units")
+	check(not bands[-1].has_point(Vector2(2*body.x-1, bounds.position.y+1)), "empty upper corner is outside the passing cloth")
 	var hp := [left.current_hp, right.current_hp, up.current_hp]
 	press(source, &"attack_special")
 	steps(71)
@@ -301,7 +308,7 @@ func _test_pulses() -> void:
 	var serial := source.activation_serial
 	press(source, &"attack_special")
 	steps(1)
-	check(source.activation_serial == serial and source.runtime_state.special_cooldown_ticks > 0, "five-second cooldown prevents immediate restart")
+	check(source.activation_serial == serial and source.runtime_state.special_gauge == 10, "ongoing attack prevents a second charge being spent")
 	setup()
 	source = controller.player
 	target = controller.training_dummy
@@ -310,9 +317,9 @@ func _test_pulses() -> void:
 	steps(17)
 	check(events.size() == 1, "first pulse is active tick six, not active tick one")
 	source.apply_hit(attack_by_action(target, &"attack_light"), Vector2.ZERO, 16, controller.rules)
-	var cooldown := source.runtime_state.special_cooldown_ticks
+	var remaining := source.runtime_state.special_gauge
 	steps(65)
-	check(events.size() == 1 and source.active_attack == null and source.runtime_state.special_cooldown_ticks == cooldown - 65, "being hit cancels remaining pulses without refunding cooldown")
+	check(events.size() == 1 and source.active_attack == null and source.runtime_state.special_gauge == remaining, "being hit cancels remaining pulses without refunding a charge")
 
 
 func _test_travel() -> void:
@@ -401,7 +408,7 @@ func _test_simultaneous() -> void:
 	controller.training_dummy.global_position.x = 1500
 	press(controller.player, &"attack_special")
 	steps(71)
-	check(events.is_empty() and controller.player.runtime_state.special_cooldown_ticks > 0, "empty pulse cast still spends cooldown without hitting")
+	check(events.is_empty() and controller.player.runtime_state.special_gauge == 10, "empty pulse cast still spends one charge without hitting")
 	# The same occupied distance picks the same target even if the caller's
 	# fighter array order changes. Movement and collision are still real.
 	setup(&"nabi", &"ja-hyun")

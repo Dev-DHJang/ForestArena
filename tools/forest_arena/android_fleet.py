@@ -35,8 +35,8 @@ EQUIPMENT_ACTIONS = PRODUCT_ACTIONS + ('use_equipment',)
 ACTIVE_ACCESSORIES = ('', 'pebble-yoyo')
 
 
-def product_policy(protocol=5):
-    if protocol not in (1, 2, 3, 4, 5):
+def product_policy(protocol=6):
+    if protocol not in (1, 2, 3, 4, 5, 6):
         raise ValueError('지원하지 않는 LAN 프로토콜입니다.')
     return {'id': 'two-fighter-equipment-v3' if protocol >= 5 else 'two-fighter-no-accessories-v2' if protocol >= 3 else 'legacy-four-fighter-accessories',
             'characters': ACTIVE_CHARACTERS if protocol >= 3 else CHARACTERS,
@@ -82,7 +82,7 @@ def selected_serials(values):
     return serials
 
 
-def combination_jobs(device_count, protocol=5):
+def combination_jobs(device_count, protocol=6):
     if not 1 <= device_count <= 4:
         raise ValueError('device_count must be 1..4')
     jobs = [[] for _ in range(device_count)]
@@ -365,7 +365,7 @@ class ADB:
 
 
 class DeviceRun:
-    def __init__(self, adb, alias, run_id, output, activity, screen_timeout=30, match_timeout=300, stall_timeout=30, clock=time.monotonic, sleep=time.sleep, install_timeout=600, apk_sha256=None, current_policy=False, touch_helper=None, protocol=5):
+    def __init__(self, adb, alias, run_id, output, activity, screen_timeout=30, match_timeout=300, stall_timeout=30, clock=time.monotonic, sleep=time.sleep, install_timeout=600, apk_sha256=None, current_policy=False, touch_helper=None, protocol=6):
         self.adb, self.alias, self.run_id, self.output, self.activity = adb, alias, run_id, output, activity
         self.output.mkdir(parents=True, exist_ok=True)
         self.screen_timeout, self.match_timeout, self.stall_timeout = screen_timeout, match_timeout, stall_timeout
@@ -964,7 +964,7 @@ class DeviceRun:
                 if action == 'jump':
                     return any(e.get('state') == 'JUMP' for e in observations)
                 if action == 'use_equipment':
-                    return 0 < int(self.player(s).get('equipment_cooldown_ticks', 0)) <= 600
+                    return int(self.player(s).get('equipment_activation_serial', 0)) > int(previous.get('equipment_activation_serial', 0))
                 return any(self.attack_family_matches(action, e.get('attack_id')) for e in observations)
             self.wait(changed, label=f'{action} 실제 전투 상태 변화')
             checked.append(action)
@@ -1321,7 +1321,7 @@ CASE_EXPECTATIONS = {
  'MANUAL-01': '실제 Wi-Fi 수동 끄기/켜기·동시 터치·소리·진동 확인',
 }
 
-def case_expectation(case_id, protocol=5):
+def case_expectation(case_id, protocol=6):
     product = {'UI-01': '활성 두 캐릭터 실제 첫 선택·0원 구매·저장 복원; 기존 보유 보존',
                'OFF-01': '자현·나비와 장신구 미장착의 실제 경기 반영',
                'INPUT-01': '방향패드·점프·약·강·특수 네 버튼 실제 누름/해제·전투 변화; 제거 행동 미노출',
@@ -1329,18 +1329,18 @@ def case_expectation(case_id, protocol=5):
     if protocol >= 5:
         product.update({'UI-01': '활성 두 캐릭터와 조약돌 요요 0원 획득·보유·선택 저장 복원',
                         'OFF-01': '자현·나비 × 미장착·조약돌 요요 네 조합의 실제 경기 반영',
-                        'INPUT-01': '방향패드·점프·약·강·특수·장비의 실제 누름/해제와 권위 사용 쿨타임 확인',
+                        'INPUT-01': '방향패드·점프·약·강·특수·장비의 실제 누름/해제와 서버 장비 발동 확인',
                         'SOAK-01': '활성 두 캐릭터·요요/미장착 조합 실제 결과·재대전·무진행/시간 제한 확인'})
     return product.get(case_id, CASE_EXPECTATIONS.get(case_id, '실행 전제 및 증거 확인')) if protocol >= 3 else CASE_EXPECTATIONS.get(case_id, '실행 전제 및 증거 확인')
 
 
 class LanServer:
     """Independent game process and in-memory guest fixture per device pair."""
-    def __init__(self, bind, cidr, port, api_port, output, godot, run_id, project_root=ROOT, protocol=5):
+    def __init__(self, bind, cidr, port, api_port, output, godot, run_id, project_root=ROOT, protocol=6):
         self.bind, self.cidr, self.port, self.api_port = bind, cidr, port, api_port
         self.output, self.godot, self.run_id = output, godot, run_id
         self.output.mkdir(parents=True, exist_ok=True)
-        require(protocol in (1, 2, 3, 4, 5), '지원하지 않는 LAN 프로토콜입니다.')
+        require(protocol in (1, 2, 3, 4, 5, 6), '지원하지 않는 LAN 프로토콜입니다.')
         self.project_root, self.protocol = Path(project_root), protocol
         self.fixture = self.process = self.stream = None
         self.code = f'FAH{protocol}|http://{bind}:{api_port}|ws://{bind}:{port}|{protocol}' if protocol >= 2 else f'FAH1|ws://{bind}:{port}|1'
@@ -1440,7 +1440,7 @@ def _menu(device):
     device.screen('lan_menu')
 
 
-def _lan_login(device, intent, code, protocol=5):
+def _lan_login(device, intent, code, protocol=6):
     _menu(device)
     device.tap('방 만들기' if intent == 'host' else '초대 코드로 참가')
     device.screen('lan_host' if intent == 'host' else 'lan_join')
@@ -2004,8 +2004,8 @@ def parser():
     parse.add_argument('--project-root', type=Path, default=ROOT, help='APK를 만든 소스와 LAN 서버의 프로젝트 경로')
     parse.add_argument('--source-manifest', type=Path, help='원본 코드·자산 복제 내역 JSON; 실행 증거에 보존')
     parse.add_argument('--touch-helper', type=Path, help='SDK로 컴파일한 실제 복수 터치 jar; 없으면 입력 검사에서 준비')
-    parse.add_argument('--current-policy', action='store_true', help='protocol1/2의 이전 장신구 계약 검사; protocol3/4는 미장착, protocol5는 조약돌 요요 정책 검사')
-    parse.add_argument('--lan-protocol', type=int, choices=(1, 2, 3, 4, 5), default=5, help='현재 구현의 통신 버전; v1은 인증 API 없이 실행')
+    parse.add_argument('--current-policy', action='store_true', help='protocol1/2의 이전 장신구 계약 검사; protocol3/4는 미장착, protocol5~6은 조약돌 요요 정책 검사')
+    parse.add_argument('--lan-protocol', type=int, choices=(1, 2, 3, 4, 5, 6), default=6, help='현재 구현의 통신 버전; v1은 인증 API 없이 실행')
     parse.add_argument('--apk', type=Path, default=ROOT / 'build/android/ForestArena-debug.apk')
     parse.add_argument('--serial', '--serials', action='append', default=[], help='ADB serial; 반복 또는 쉼표 목록. 자동 전체 선택 없음')
     parse.add_argument('--case', choices=('OFF-01', 'LIFE-01', 'MODE-01', 'LAN-01', 'SOAK-01'), help='선택·장신구, 생명주기, 모드, LAN-01/02/03 또는 반복 대전 독립 재검사; DEV-01/UI-01 준비 포함')

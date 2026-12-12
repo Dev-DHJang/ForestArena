@@ -8,6 +8,7 @@ const GEOMETRY := preload("res://scripts/combat_ui_geometry.gd")
 var local_fighter_id: StringName = &"player"
 var safe_area_override := Rect2()
 var _status_labels: Dictionary = {}
+var _charge_bars: Dictionary[StringName, ChargeBar] = {}
 var _guard_bar: ProgressBar
 var _guard_label: Label
 var _local_snapshot: Dictionary = {}
@@ -47,6 +48,29 @@ var text_scale := 1.0
 var menu_controls: Dictionary = MENU_STORE.default_controls()
 var _floating_activation_rect := Rect2()
 var _fixed_joystick_rect := Rect2()
+
+
+## Each slot is one use; the recovering slot fills one attack at a time.
+class ChargeBar extends Control:
+	var units := 0
+	var cost := 10
+	var slots := 2
+
+	func set_amount(amount: int, price: int, count: int) -> void:
+		if units == amount and cost == price and slots == count: return
+		units = amount
+		cost = maxi(1, price)
+		slots = maxi(1, count)
+		queue_redraw()
+
+	func _draw() -> void:
+		var width := size.x / float(slots)
+		for index in slots:
+			var rect := Rect2(index * width, 0, maxf(1, width - 1), size.y)
+			draw_rect(rect, Color("203944"))
+			rect = rect.grow(-1)
+			rect.size.x *= clampf(float(units - cost * index) / float(cost), 0, 1)
+			if rect.size.x > 0: draw_rect(rect, Color("ffd172"))
 
 
 func _ready() -> void:
@@ -176,6 +200,11 @@ func _layout_visuals() -> void:
 			var visual: TextureRect = _action_visuals[action]
 			_status_labels[action].position = visual.position + Vector2(0 if simplified_controls else -12 * factor, visual.size.y + 2 * factor)
 			_status_labels[action].size = Vector2(visual.size.x + (0 if simplified_controls else 24 * factor), 28 * factor)
+		for action: StringName in _charge_bars:
+			var visual := _action_visuals[action]
+			var bar := _charge_bars[action]
+			bar.position = visual.position + visual.size * Vector2(0.15, 0.84)
+			bar.size = Vector2(visual.size.x * 0.7, maxf(4.0, 7.0 * factor))
 		_guard_bar.position = Vector2(_joystick_touch_rect.end.x + 18 * factor, safe.end.y - 144 * factor)
 		_guard_bar.size = Vector2(116, 8) * factor
 		_guard_label.position = _guard_bar.position - Vector2(0, 28 * factor)
@@ -456,6 +485,12 @@ func _build_status_visuals() -> void:
 		label.add_theme_constant_override("outline_size", 3)
 		add_child(label)
 		_status_labels[action] = label
+		if simplified_controls and action in [&"use_equipment", &"attack_special"]:
+			var bar := ChargeBar.new()
+			bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			bar.visible = false
+			add_child(bar)
+			_charge_bars[action] = bar
 	_guard_bar = ProgressBar.new()
 	_guard_bar.name = "LocalGuardBar"
 	_guard_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -488,6 +523,8 @@ func update_snapshot(snapshot: Dictionary) -> void:
 	_guard_max = maxf(1, float(snapshot.get("guard_max", 100)))
 	_ultimate_max = maxf(1, float(snapshot.get("ultimate_gauge_max", 100)))
 	_tick_rate = maxf(1, float(snapshot.get("physics_ticks_per_second", 60)))
+	for action: StringName in _charge_bars:
+		_charge_bars[action].visible = not _local_snapshot.is_empty() and (action == &"attack_special" or _equipment_equipped())
 	_guard_bar.visible = not _local_snapshot.is_empty()
 	_guard_label.visible = _guard_bar.visible
 	if _local_snapshot.is_empty():
@@ -498,12 +535,23 @@ func update_snapshot(snapshot: Dictionary) -> void:
 	_guard_bar.value = float(_local_snapshot.get("guard_durability", 0))
 	_guard_label.text = "가드 %d%%" % roundi(_guard_bar.value / _guard_max * 100)
 	if _status_labels.has(&"attack_special"):
-		var cooldown := int(_local_snapshot.get("special_cooldown_ticks", 0))
-		_status_labels[&"attack_special"].text = (("지상 전용" if not _local_snapshot.get("on_floor", false) else "준비") if cooldown <= 0 else "%.1f초" % (float(cooldown) / _tick_rate)) if simplified_controls else ("준비" if cooldown <= 0 else "%.1f초" % (float(cooldown) / _tick_rate))
+		if simplified_controls:
+			var amount := int(_local_snapshot.get("special_gauge", 0))
+			_charge_bars[&"attack_special"].set_amount(amount, RuntimeCombatState.SPECIAL_COST, 2)
+			_status_labels[&"attack_special"].text = "지상 전용" if not _local_snapshot.get("on_floor", false) else ("충전 중" if amount < RuntimeCombatState.SPECIAL_COST else "준비")
+		else:
+			var cooldown := int(_local_snapshot.get("special_cooldown_ticks", 0))
+			_status_labels[&"attack_special"].text = "준비" if cooldown <= 0 else "%.1f초" % (float(cooldown) / _tick_rate)
 	if _status_labels.has(&"use_equipment"):
-		var cooldown := int(_local_snapshot.get("equipment_cooldown_ticks", 0))
-		var phase := String(_local_snapshot.get("equipment_phase", "idle"))
-		_status_labels[&"use_equipment"].text = "미장착" if not _equipment_equipped() else ("사용 중" if phase != "idle" else ("%.1f초" % (float(cooldown) / _tick_rate) if cooldown > 0 else ("행동 불가" if _is_action_unready(&"use_equipment") else "준비")))
+		var amount := int(_local_snapshot.get("equipment_gauge", 0))
+		var cost := int(_local_snapshot.get("equipment_charge_cost", 10))
+		_charge_bars[&"use_equipment"].set_amount(amount, cost, int(_local_snapshot.get("equipment_charge_count", 2)))
+		var label: Label = _status_labels[&"use_equipment"]
+		if not _equipment_equipped(): label.text = "미장착"
+		elif _local_snapshot.get("equipment_phase", "idle") != "idle": label.text = "사용 중"
+		elif amount < cost: label.text = "충전 중"
+		elif _is_action_unready(&"use_equipment"): label.text = "행동 불가"
+		else: label.text = "준비"
 	if _status_labels.has(&"ultimate"):
 		var used := bool(_local_snapshot.get("ultimate_used_this_stock", false))
 		var gauge := float(_local_snapshot.get("ultimate_gauge", 0))
@@ -523,12 +571,12 @@ func _equipment_equipped() -> bool:
 
 func _is_action_unready(action: StringName) -> bool:
 	if action == &"use_equipment":
-		return not _equipment_equipped() or int(_local_snapshot.get("equipment_cooldown_ticks", 0)) > 0 or String(_local_snapshot.get("equipment_phase", "idle")) != "idle" or int(_local_snapshot.get("air_lock", 0)) > 0 or int(_local_snapshot.get("landing_down_ticks", 0)) > 0 or String(_local_snapshot.get("state", "IDLE")) not in ["IDLE", "RUN", "JUMP", "FALL"]
+		return not _equipment_equipped() or int(_local_snapshot.get("equipment_gauge", 0)) < int(_local_snapshot.get("equipment_charge_cost", 10)) or String(_local_snapshot.get("equipment_phase", "idle")) != "idle" or int(_local_snapshot.get("air_lock", 0)) > 0 or int(_local_snapshot.get("landing_down_ticks", 0)) > 0 or String(_local_snapshot.get("state", "IDLE")) not in ["IDLE", "RUN", "JUMP", "FALL"]
 	if _local_snapshot.is_empty(): return false
 	if String(_local_snapshot.get("equipment_phase", "idle")) != "idle": return true
 	if simplified_controls:
 		if int(_local_snapshot.get("air_lock", 0)) > 0 or int(_local_snapshot.get("landing_down_ticks", 0)) > 0: return action in [&"jump", &"attack_light", &"attack_heavy", &"attack_special"]
-		if action == &"attack_special" and not _local_snapshot.get("on_floor", false): return true
+		if action == &"attack_special" and (not _local_snapshot.get("on_floor", false) or int(_local_snapshot.get("special_gauge", 0)) < RuntimeCombatState.SPECIAL_COST): return true
 		if action in [&"attack_light", &"attack_heavy"] and not _local_snapshot.get("on_floor", false):
 			return bool(_local_snapshot.get("air_light_used" if action == &"attack_light" else "air_heavy_used", false))
 	if action == &"attack_special": return int(_local_snapshot.get("special_cooldown_ticks", 0)) > 0

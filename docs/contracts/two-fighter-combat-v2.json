@@ -33,7 +33,7 @@
     "ultimate",
     "charge"
   ],
-  "lan_protocol_version": 5,
+  "lan_protocol_version": 6,
   "rules_v5_optional_fields": {
     "hitstun_multiplier": "int > 0; default1, current2; applies after weight and original clamp",
     "landing_down_ticks": "int > 0; default18, current36",
@@ -42,11 +42,12 @@
     "ring_out_confirm_ticks": "int > 0; current60"
   },
   "current_guard_break_ticks": 60,
-  "combo_buffer": "Middle ground-light PRESS only: recovery-relative -12..17, one reservation, starts after recovery; no HOLD or finisher reservation",
+  "combo_buffer": "Middle ground-light PRESS only: one reservation across 20 ticks (6 startup, 4 active, 10 recovery); after recovery, six input ticks in grounded idle/run may continue the chain; no HOLD or finisher reservation",
   "falling_ring_out_state": "FALLING_OUT appended to preserve prior enum values; lower-bound-only, hidden after lower bound+256, stock charged once after60 hidden ticks",
   "debug_setting": "Session-only local bool, defaultfalse; displays authoritative geometry without changing combat",
   "presentation_boundary": "UI, sprites and procedural effects read values only; they never resolve damage, action restriction, hit detection or winner.",
   "attack_v4_optional_fields": {
+    "uses_overhead_sweep": "Derive pulse boxes from the standing body (half-width 2W, top 1.5H above feet); authored windows carry timing and reaction.",
     "hit_windows": "Array[Dictionary]: global active 1-based tick and boxes:Array[Rect2]; optional per-pulse damage/knockback/launch_mode/launch_vector/hit_reaction/pull_ticks/pull_stop_distance",
     "pull_ticks": "int >= 0",
     "pull_stop_distance": "float >= 0",
@@ -93,7 +94,10 @@
     "accessory_id": "string",
     "equipment_ability_id": "string",
     "equipment_reach": "float",
-    "equipment_cooldown_ticks": "int >= 0",
+    "special_gauge": "int 0..20; one use costs 10",
+    "equipment_gauge": "int 0..equipment_charge_cost * equipment_charge_count",
+    "equipment_charge_cost": "positive integer when equipped, zero otherwise",
+    "equipment_charge_count": "positive integer when equipped, zero otherwise",
     "equipment_phase": "idle/startup/extend/return/recovery",
     "equipment_tick": "int >= 0; whole action elapsed",
     "equipment_phase_tick": "int >= 0; 0-based per phase, including early return",
@@ -107,5 +111,21 @@
     "",
     "pebble-yoyo"
   ],
-  "active_equipment_contract": "docs/gameplay/pebble-yoyo.md"
+  "active_equipment_contract": "docs/gameplay/pebble-yoyo.md",
+  "ground_combo_timing": {
+    "middle_ticks": [
+      6,
+      4,
+      10
+    ],
+    "finisher_ticks": [
+      10,
+      4,
+      22
+    ],
+    "middle_pushback": "horizontal; retain weight-based speed; range-edge whiffs allowed; no automatic chase",
+    "ground_down_ticks": 36,
+    "wakeup_protection_ticks": 12,
+    "down_hits": "simplified combat: grounded down ignores ordinary attack damage, relaunch and stun refresh"
+  }
 }

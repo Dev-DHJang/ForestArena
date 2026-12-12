@@ -1291,11 +1291,11 @@ class RunnerTests(unittest.TestCase):
         with self.assertRaises(fleet.Failure): fleet.source_manifest_metadata(manifest, '/tmp/other')
         with self.assertRaises(fleet.Failure): fleet.source_manifest_metadata({**manifest, 'files': {}}, '/tmp/snapshot')
 
-    def test_explicit_project_and_lan_protocol_default_v5_preserves_v1(self):
+    def test_explicit_project_and_lan_protocol_default_v6_preserves_v1(self):
         args = fleet.parser().parse_args(['--project-root', '/tmp/snapshot', '--lan-protocol', '1'])
         self.assertEqual(args.project_root, Path('/tmp/snapshot'))
         self.assertEqual(args.lan_protocol, 1)
-        self.assertEqual(fleet.parser().parse_args([]).lan_protocol, 5)
+        self.assertEqual(fleet.parser().parse_args([]).lan_protocol, 6)
         v1 = fleet.LanServer('192.168.1.2', '192.168.1.0/24', 7777, 8888, self.output, 'godot', 'run', '/tmp/snapshot', 1)
         self.assertEqual(v1.code, 'FAH1|ws://192.168.1.2:7777|1')
         self.assertEqual(v1.project_root, Path('/tmp/snapshot'))
@@ -1540,10 +1540,10 @@ class ProductV3Tests(unittest.TestCase):
     def ui():
         return [{'id': 'touch/'+action, 'kind': 'touch', 'visible': True} for action in ('move_up', 'move_down', 'move_left', 'move_right')+fleet.PRODUCT_ACTIONS]
 
-    def test_protocol_five_default_and_legacy_codes_preserved(self):
-        self.assertEqual(fleet.parser().parse_args([]).lan_protocol, 5)
+    def test_protocol_six_default_and_legacy_codes_preserved(self):
+        self.assertEqual(fleet.parser().parse_args([]).lan_protocol, 6)
         self.assertEqual(self.device.protocol, 4)
-        for protocol in (1, 2, 3, 4, 5):
+        for protocol in (1, 2, 3, 4, 5, 6):
             server = fleet.LanServer('192.168.1.2', '192.168.1.0/24', 7777, 8888, self.output/str(protocol), 'godot', 'run', protocol=protocol)
             expected = 'FAH1|ws://192.168.1.2:7777|1' if protocol == 1 else f'FAH{protocol}|http://192.168.1.2:8888|ws://192.168.1.2:7777|{protocol}'
             self.assertEqual(server.code, expected)
