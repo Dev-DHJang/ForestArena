@@ -3,19 +3,23 @@ extends RefCounted
 ## Each six-tick swing sweeps a fan from shoulder height over the crown.
 const PULSE_TICKS := 6
 const BANDS := 12
+const HALF_WIDTH_IN_BODIES := 2.4
+
+static func shoulder_y(body: Vector2) -> float:
+	return -body.y * 0.55
 
 static func tip(body: Vector2, tick: float) -> Vector2:
 	var phase := fposmod(tick, 2.0 * PULSE_TICKS) / PULSE_TICKS
 	var angle := PI * phase
-	var shoulder_y := -body.y * 0.55
-	return Vector2(2.0 * body.x * cos(angle), shoulder_y - (1.5 * body.y + shoulder_y) * absf(sin(angle)))
+	var shoulder := shoulder_y(body)
+	return Vector2(HALF_WIDTH_IN_BODIES * body.x * cos(angle), shoulder - (1.5 * body.y + shoulder) * absf(sin(angle)))
 
 static func swept_boxes(body: Vector2, foot_y: float) -> Array[Rect2]:
 	# Resolve the area the cloth traversed since the preceding pulse. Horizontal
 	# slices follow the ellipse instead of hitting its empty upper corners.
 	var boxes: Array[Rect2] = []
-	var shoulder := -0.55 * body.y
-	var half_width := 2.0 * body.x
+	var shoulder := shoulder_y(body)
+	var half_width := HALF_WIDTH_IN_BODIES * body.x
 	var rise := 1.5 * body.y + shoulder
 	for band in BANDS:
 		var fraction := float(band) / BANDS

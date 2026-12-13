@@ -277,8 +277,13 @@ func _test_pulses() -> void:
 	var bands := preload("res://scripts/scarf_sweep_geometry.gd").swept_boxes(body, foot_y)
 	var bounds := bands[0]
 	for band: Rect2 in bands: bounds = bounds.merge(band)
-	check(is_equal_approx(bounds.position.x,-2*body.x) and is_equal_approx(bounds.end.x,2*body.x) and is_equal_approx(bounds.position.y,foot_y-1.5*body.y),"horizontal and overhead swing boundaries in standing-body units")
-	check(not bands[-1].has_point(Vector2(2*body.x-1, bounds.position.y+1)), "empty upper corner is outside the passing cloth")
+	check(is_equal_approx(bounds.position.x,-2.4*body.x) and is_equal_approx(bounds.end.x,2.4*body.x) and is_equal_approx(bounds.position.y,foot_y-1.5*body.y),"horizontal and overhead swing boundaries in standing-body units")
+	check(not bands[-1].has_point(Vector2(bounds.end.x-1, bounds.position.y+1)), "empty upper corner is outside the passing cloth")
+	for side: int in [-1, 1]:
+		var edge := 124.8 * side
+		var inside := Vector2(edge - 0.1 * side, bounds.end.y - 1)
+		var outside := Vector2(edge + 0.1 * side, bounds.end.y - 1)
+		check(bands[0].has_point(inside) and not bands[0].has_point(outside), "both sweep edges end at 120 percent of the original reach")
 	var hp := [left.current_hp, right.current_hp, up.current_hp]
 	press(source, &"attack_special")
 	steps(71)
@@ -296,6 +301,20 @@ func _test_pulses() -> void:
 	check(controller.snapshot().simplified_combat, "snapshot exposes simplified combat")
 	left.queue_free()
 	up.queue_free()
+	# The overhead target pushes the caster sideways on landing. Check the
+	# new side reaches separately with both fighters planted on the floor.
+	for side: int in [-1, 1]:
+		setup()
+		source = controller.player
+		right = controller.training_dummy
+		var offset := 124.8 + right.get_hurtbox_rect().size.x * 0.5
+		right.global_position.x = source.global_position.x + side * (offset + 0.5)
+		press(source, &"attack_special")
+		steps(18)
+		check(events.is_empty(), "first pulse misses just beyond the expanded edge")
+		right.global_position.x = source.global_position.x + side * (offset - 0.5)
+		steps(6)
+		check(events.size() == 1, "next pulse reaches just inside the expanded edge")
 	setup()
 	source = controller.player
 	var target := controller.training_dummy

@@ -49,10 +49,24 @@ func run() -> void:
 				var body := fighter._stats().standing_body
 				var tip: Vector2 = traces[0].tip - Vector2(0, fighter.ground_contact_offset_y())
 				if tick == 2: check(is_equal_approx(tip.y,-1.5 * body.y),"overhead tip reaches half a height above crown")
-				if tick == 5: check(is_equal_approx(tip.x,-2.0 * body.x),"left end is two widths from center")
-				if tick == 11: check(is_equal_approx(tip.x,2.0 * body.x),"right end is two widths from center")
+				if tick == 5: check(is_equal_approx(tip.x,-2.4 * body.x),"left end is 2.4 widths from center")
+				if tick == 11: check(is_equal_approx(tip.x,2.4 * body.x),"right end is 2.4 widths from center")
 				var snapshot := fighter.snapshot()
 				check(traces == effect.scarf_afterimages() and fighter.snapshot()==snapshot,"display is deterministic and read only")
+			var dimensions := fighter._stats().standing_body
+			for arm in 2:
+				for sample in range(1, 13):
+					var right := Presentation.AttackEffects.vortex_path(dimensions, sample, 1, arm)
+					var left := Presentation.AttackEffects.vortex_path(dimensions, sample, -1, arm)
+					for i in right.size():
+						check(right[i].is_equal_approx(left[i] * Vector2(-1, 1)), "each vortex strand mirrors with facing")
+						check(absf(right[i].x) <= 124.801 and right[i].y >= -109.501, "vortex follows the expanded sweep")
+					var hub := Vector2(0, -dimensions.y * 0.55)
+					check(right[-1].distance_to(hub) < right[0].distance_to(hub), "the trail spirals inward")
+			fighter.state = FighterController.State.ATTACK_RECOVERY
+			fighter.attack_phase_tick = 5
+			visual.sync_visual(0)
+			check(effect.scarf_afterimages().is_empty(), "spiral fades out after five recovery ticks")
 			fighter.state = FighterController.State.HITSTUN
 			check(effect.scarf_afterimages().is_empty(),"interruption clears arm and cloth traces")
 

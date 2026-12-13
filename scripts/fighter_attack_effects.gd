@@ -31,6 +31,7 @@ var presentation_phase_tick := -1
 var _scarf: Texture2D
 # Canvas commands hold RIDs: retain mesh resources until the next redraw.
 var _meshes: Array[ArrayMesh] = []
+var _streak_indices: Dictionary = {}
 var _cloth_clock_ticks := -1.0
 
 func _process(_delta: float) -> void:
@@ -124,8 +125,8 @@ func scarf_afterimages() -> Array[Dictionary]:
 		var travel := Sweep.tip(body, sample_tick + 1) - Sweep.tip(body, sample_tick - 1)
 		var bend := (travel * direction * 0.58).limit_length(grip.distance_to(tip) * 0.78)
 		var control := grip.lerp(tip, 0.45) + bend
-		traces.append({"start":grip,"control":control,"tip":tip,"width":3.0 - age * 0.6,
-			"opacity":[0.9,0.30,0.12][age] * fade,"from":0.0,"to":1.0,"frame":frame,"age":age})
+		traces.append({"start":grip,"control":control,"tip":tip,"width":9.0 - age * 2.0,
+			"opacity":[0.65,0.32,0.16][age] * fade,"frame":frame})
 	return traces
 
 
@@ -149,45 +150,107 @@ func _draw_arm_echo(trace: Dictionary) -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
-func _scarf_afterimage(trace: Dictionary) -> void:
-	# An indexed strip also renders tight bends without asking the polygon
-	# triangulator to infer a self-crossing soft outline.
-	for halo: int in 3:
-		var mesh := afterimage_mesh(trace, halo)
-		_meshes.append(mesh)
-		draw_mesh(mesh, null)
+# A translucent cross-section gives each streak a soft blue wake and a thin
+# icy highlight. Both edges fade to transparent without a cloth texture.
+const TRAIL_OFFSETS := [-1.0, -0.60, -0.28, -0.08, 0.08, 0.32, 0.52, 0.62, 1.0]
+const TRAIL_COLORS := [
+	Color(0.20, 0.28, 0.96, 0), Color(0.14, 0.25, 0.91, 0.28),
+	Color(0.19, 0.42, 1.0, 0.52), Color(0.30, 0.69, 1.0, 0.66),
+	Color(0.70, 0.95, 1.0, 0.79), Color(0.27, 0.61, 1.0, 0.24),
+	Color(0.16, 0.44, 0.98, 0.12), Color(0.60, 0.89, 1.0, 0.41),
+	Color(0.26, 0.44, 1.0, 0)
+]
 
-static func afterimage_mesh(trace: Dictionary, halo: int) -> ArrayMesh:
+
+static func vortex_path(body: Vector2, tick: float, facing: int, arm: int) -> PackedVector2Array:
+	# The two rotating heads alternate over the crown. The returning streak
+	# circles low behind the shoulders, curling inward as it dissipates.
+	var path := PackedVector2Array()
+	var shoulder := Sweep.shoulder_y(body)
+	var angle := PI * (tick / Sweep.PULSE_TICKS + arm)
+	for index in 49:
+		var age := float(index) / 48.0
+		var theta := angle - age * PI * 1.62
+		var radius := 1.0 - 0.84 * age * age
+		var height := sin(theta)
+		# Blend continuously between the tall upper arc and shallow lower arc.
+		var rise := lerpf(body.y * 0.36, 1.5 * body.y + shoulder, 0.5 + 0.5 * height)
+		var x := facing * body.x * Sweep.HALF_WIDTH_IN_BODIES * cos(theta)
+		path.append(Vector2(x * radius, shoulder - rise * height * radius))
+	return path
+
+
+func _draw_scarf_vortex() -> void:
+	var traces := scarf_afterimages()
+	if traces.is_empty(): return
+	var recovering := fighter.state == FighterController.State.ATTACK_RECOVERY
+	var tick := _attack_tick() + 1
+	var fade := minf(1.0, tick / 4.0)
+	if recovering:
+		tick = fighter.active_attack.active_ticks + _attack_tick() + 1
+		fade = 1.0 - _attack_tick() / 5.0
+	var foot := Vector2(0, fighter.ground_contact_offset_y())
+	var facing := -1 if sprite.flip_h else 1
+	var body := fighter._stats().standing_body
+	for arm in 2:
+		var spiral := vortex_path(body, tick, facing, arm)
+		_draw_streak(spiral, 16.0, fade, foot, Vector2(0, Sweep.shoulder_y(body)))
+	var drawn_frame := sprite.frame
+	for trace: Dictionary in traces:
+		if trace.frame != drawn_frame:
+			_draw_arm_echo(trace)
+			drawn_frame = trace.frame
+		var path := PackedVector2Array()
+		var control2: Vector2 = trace.control.lerp(trace.tip, 0.65)
+		for index in 25:
+			path.append(trace.start.bezier_interpolate(trace.control, control2, trace.tip, index / 24.0))
+		_draw_streak(path, trace.width, trace.opacity, Vector2.ZERO)
+
+
+func _streak_triangles(count: int) -> PackedInt32Array:
+	# The same two strip layouts are reused for every swing.
+	if _streak_indices.has(count): return _streak_indices[count]
+	var indices := PackedInt32Array()
+	var stride := TRAIL_OFFSETS.size()
+	for row in range(1, count):
+		for column in range(1, stride):
+			var v := row * stride + column
+			indices.append_array(PackedInt32Array([v - stride - 1, v - stride, v, v - stride - 1, v, v - 1]))
+	_streak_indices[count] = indices
+	return indices
+
+
+func _draw_streak(path: PackedVector2Array, width: float, opacity: float, origin: Vector2, hub := Vector2.INF) -> void:
 	var vertices := PackedVector2Array()
 	var colors := PackedColorArray()
-	var indices := PackedInt32Array()
-	for index: int in 25:
-		var u := float(index) / 24.0
-		var t := lerpf(float(trace.from), float(trace.to), u)
-		var control2: Vector2 = trace.get("control2", trace.control.lerp(trace.tip, 0.65))
-		var center: Vector2 = trace.start.bezier_interpolate(trace.control, control2, trace.tip, t)
-		var before: Vector2 = trace.start.bezier_interpolate(trace.control, control2, trace.tip, maxf(t - 0.005,0.0))
-		var after: Vector2 = trace.start.bezier_interpolate(trace.control, control2, trace.tip, minf(t + 0.005,1.0))
-		var normal := (after-before).normalized().orthogonal()
-		var taper := pow(maxf(0.0, sin(u * PI)), 0.8)
-		var width: float = float(trace.width) * [1.8,0.8,0.22][halo] * taper
-		vertices.append(center + normal * width)
-		vertices.append(center - normal * width)
-		var color := Color(0.10,0.26,0.95) if halo < 2 else Color(0.52,0.73,1.0)
-		color.a = float(trace.opacity) * [0.25,0.90,0.52][halo] * taper
-		colors.append(color)
-		colors.append(color)
-		if index > 0:
-			var v := index * 2
-			indices.append_array(PackedInt32Array([v-2,v,v+1,v-2,v+1,v-1]))
+	var last := path.size() - 1
+	for index in path.size():
+		var t := float(index) / last
+		var normal: Vector2
+		if hub.is_finite():
+			# Radial sections keep the inside edge from folding over itself
+			# at the tight left and right turns of the spiral.
+			normal = (path[index] - hub).normalized()
+		else:
+			var tangent := path[mini(index + 1, last)] - path[maxi(index - 1, 0)]
+			normal = tangent.normalized().orthogonal()
+		var taper := sqrt(maxf(0.0, sin(t * PI)))
+		for column in TRAIL_OFFSETS.size():
+			var offset: float = TRAIL_OFFSETS[column] * width * taper
+			vertices.append(origin + path[index] + normal * offset)
+			var color: Color = TRAIL_COLORS[column]
+			color.a *= opacity * taper
+			colors.append(color)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_COLOR] = colors
-	arrays[Mesh.ARRAY_INDEX] = indices
+	arrays[Mesh.ARRAY_INDEX] = _streak_triangles(path.size())
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
+	_meshes.append(mesh)
+	draw_mesh(mesh, null)
+
 
 func has_authored_claws() -> bool:
 	for row: Variant in frame_anchors:
@@ -274,6 +337,9 @@ func _draw() -> void:
 	var id := String(fighter.runtime_profile.character_id)
 	var progress := envelope.x
 	if id == "ja-hyun":
+		if attack.uses_overhead_sweep:
+			_draw_scarf_vortex()
+			return
 		if _scarf == null: _scarf = get_node("/root/ForestArenaResources").load_texture(SCARF_TEXTURE_ID)
 		var anchors := current_frame_anchors()
 		if anchors.is_empty(): return
@@ -284,19 +350,7 @@ func _draw() -> void:
 			_cloth_clock_ticks = float(path.clock_ticks)
 			_cloth(path.start, path.control, path.tip, path.opacity, path.width, path.wave_strength, true)
 			return
-		if attack.uses_overhead_sweep:
-			var traces := scarf_afterimages()
-			var drawn_frame := sprite.frame
-			for index in range(1, traces.size()):
-				var trace: Dictionary = traces[index]
-				if trace.frame != drawn_frame:
-					_draw_arm_echo(trace)
-					drawn_frame = trace.frame
-				_scarf_afterimage(trace)
-			if not traces.is_empty():
-				var cloth: Dictionary = traces[0]
-				_cloth(cloth.start, cloth.control, cloth.tip, cloth.opacity, 0.48, 4.0, true)
-		elif attack.action_id == &"attack_heavy" and attack.activation_context == AttackData.ActivationContext.AIR:
+		if attack.action_id == &"attack_heavy" and attack.activation_context == AttackData.ActivationContext.AIR:
 			if preparing or not anchors.has("scarf_hand"): return
 			# The one tail held by the attacking hand continues the drawn downward
 			# sweep. Its other worn tail remains the original character artwork.
