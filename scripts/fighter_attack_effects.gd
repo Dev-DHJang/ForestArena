@@ -31,7 +31,8 @@ var presentation_phase_tick := -1
 var _scarf: Texture2D
 # Canvas commands hold RIDs: retain mesh resources until the next redraw.
 var _meshes: Array[ArrayMesh] = []
-var _streak_indices: Dictionary = {}
+var _streak_indices := PackedInt32Array()
+var _indexed_vertices := 0
 var _cloth_clock_ticks := -1.0
 
 func _process(_delta: float) -> void:
@@ -154,30 +155,61 @@ func _draw_arm_echo(trace: Dictionary) -> void:
 # icy highlight. Both edges fade to transparent without a cloth texture.
 const TRAIL_OFFSETS := [-1.0, -0.60, -0.28, -0.08, 0.08, 0.32, 0.52, 0.62, 1.0]
 const TRAIL_COLORS := [
-	Color(0.20, 0.28, 0.96, 0), Color(0.14, 0.25, 0.91, 0.28),
-	Color(0.19, 0.42, 1.0, 0.52), Color(0.30, 0.69, 1.0, 0.66),
-	Color(0.70, 0.95, 1.0, 0.79), Color(0.27, 0.61, 1.0, 0.24),
-	Color(0.16, 0.44, 0.98, 0.12), Color(0.60, 0.89, 1.0, 0.41),
-	Color(0.26, 0.44, 1.0, 0)
+	Color(0.16, 0.26, 0.96, 0), Color(0.10, 0.24, 1.0, 0.18),
+	Color(0.04, 0.20, 0.96, 0.72), Color(0.08, 0.34, 1.0, 0.92),
+	Color(0.35, 0.75, 1.0, 0.93), Color(0.15, 0.40, 1.0, 0.63),
+	Color(0.10, 0.24, 0.98, 0.28), Color(0.25, 0.56, 1.0, 0.18),
+	Color(0.24, 0.45, 1.0, 0)
 ]
 
 
-static func vortex_path(body: Vector2, tick: float, facing: int, arm: int) -> PackedVector2Array:
-	# The two rotating heads alternate over the crown. The returning streak
-	# circles low behind the shoulders, curling inward as it dissipates.
+const STREAK_POINTS := 25
+# Each stroke has a start, outside turn, end, tick offset and width scale.
+# Coordinates are fractions of horizontal reach and standing height.
+const SCARF_ARCS := [
+	[Vector2(0.08, 1.24), Vector2(0.80, 1.39), Vector2(0.56, 1.16), 2, 0.78],
+	[Vector2(-0.10, 1.23), Vector2(-0.60, 1.32), Vector2(-0.01, 1.05), 8, 0.74],
+	[Vector2(-0.22, 1.05), Vector2(-0.79, 1.22), Vector2(-0.26, 0.79), 5, 0.88],
+	[Vector2(-0.34, 0.95), Vector2(0.91, 1.09), Vector2(-0.16, 0.79), 0, 1.0],
+	[Vector2(-0.10, 0.78), Vector2(-0.88, 0.79), Vector2(-0.54, 0.60), 10, 0.80],
+	[Vector2(0.33, 0.73), Vector2(0.91, 0.75), Vector2(0.73, 0.64), 7, 0.55],
+	[Vector2(-0.03, 0.69), Vector2(-0.83, 0.52), Vector2(-0.12, 0.43), 3, 0.94],
+	[Vector2(0.10, 0.55), Vector2(0.83, 0.63), Vector2(0.18, 0.32), 9, 0.98],
+	[Vector2(-0.51, 0.36), Vector2(-1.0, 0.46), Vector2(-0.32, 0.26), 6, 0.72],
+	[Vector2(0.39, 0.44), Vector2(1.00, 0.39), Vector2(0.71, 0.25), 1, 0.83],
+	[Vector2(-0.39, 0.31), Vector2(-0.87, 0.20), Vector2(-0.04, 0.17), 11, 0.68],
+	[Vector2(-0.12, 0.19), Vector2(0.39, 0.32), Vector2(0.12, 0.23), 4, 0.57],
+]
+
+
+static func scarf_arc(body: Vector2, tick: int, facing: int, arc: Array) -> Dictionary:
+	var period := 2 * Sweep.PULSE_TICKS
+	var age := float(posmod(tick - int(arc[3]), period)) / period
+	var scale_xy := Vector2(facing * body.x * Sweep.HALF_WIDTH_IN_BODIES, -body.y)
+	var start: Vector2 = arc[0] * scale_xy
+	var turn: Vector2 = arc[1] * scale_xy
+	var end: Vector2 = arc[2] * scale_xy
+	# A stroke expands away from the hand, then drifts upward as it fades.
+	var drift := age - 0.4
+	var curl := Vector2(0, signf(end.y - start.y) * body.y * 0.14)
+	var incoming := start.lerp(turn, 0.38) - curl * 0.72
+	var outgoing := turn.lerp(end, 0.63) + curl * 0.56
+	var begin := smoothstep(0.46, 1.0, age) * 0.86
+	var finish := lerpf(0.08, 1.0, smoothstep(0.0, 0.43, age))
 	var path := PackedVector2Array()
-	var shoulder := Sweep.shoulder_y(body)
-	var angle := PI * (tick / Sweep.PULSE_TICKS + arm)
-	for index in 49:
-		var age := float(index) / 48.0
-		var theta := angle - age * PI * 1.62
-		var radius := 1.0 - 0.84 * age * age
-		var height := sin(theta)
-		# Blend continuously between the tall upper arc and shallow lower arc.
-		var rise := lerpf(body.y * 0.36, 1.5 * body.y + shoulder, 0.5 + 0.5 * height)
-		var x := facing * body.x * Sweep.HALF_WIDTH_IN_BODIES * cos(theta)
-		path.append(Vector2(x * radius, shoulder - rise * height * radius))
-	return path
+	for i in STREAK_POINTS:
+		var t := lerpf(begin, finish, float(i) / (STREAK_POINTS - 1))
+		var point: Vector2
+		if t < 0.55:
+			point = start.bezier_interpolate(incoming, turn - curl, turn, t / 0.55)
+		else:
+			point = turn.bezier_interpolate(turn + curl, outgoing, end, (t - 0.55) / 0.45)
+		point.x *= 1.0 - 0.80 * drift * drift
+		point.y -= body.y * 0.15 * drift
+		point.y += 0.08 * drift * (point.x - turn.x) * facing
+		path.append(point)
+	var opacity := smoothstep(0.0, 0.25, age) * (1.0 - smoothstep(0.52, 1.0, age))
+	return {"path": path, "opacity": opacity, "width": 7.0 * float(arc[4])}
 
 
 func _draw_scarf_vortex() -> void:
@@ -187,14 +219,18 @@ func _draw_scarf_vortex() -> void:
 	var tick := _attack_tick() + 1
 	var fade := minf(1.0, tick / 4.0)
 	if recovering:
-		tick = fighter.active_attack.active_ticks + _attack_tick() + 1
+		tick = fighter.active_attack.active_ticks + _attack_tick()
 		fade = 1.0 - _attack_tick() / 5.0
 	var foot := Vector2(0, fighter.ground_contact_offset_y())
 	var facing := -1 if sprite.flip_h else 1
 	var body := fighter._stats().standing_body
-	for arm in 2:
-		var spiral := vortex_path(body, tick, facing, arm)
-		_draw_streak(spiral, 16.0, fade, foot, Vector2(0, Sweep.shoulder_y(body)))
+	# Batch the lingering arcs and the hand trails into one draw.
+	var vertices := PackedVector2Array()
+	var colors := PackedColorArray()
+	for arc: Array in SCARF_ARCS:
+		var echo := scarf_arc(body, tick, facing, arc)
+		if echo.opacity <= 0.0: continue
+		_append_streak(vertices, colors, echo.path, echo.width, echo.opacity * fade, foot)
 	var drawn_frame := sprite.frame
 	for trace: Dictionary in traces:
 		if trace.frame != drawn_frame:
@@ -202,38 +238,34 @@ func _draw_scarf_vortex() -> void:
 			drawn_frame = trace.frame
 		var path := PackedVector2Array()
 		var control2: Vector2 = trace.control.lerp(trace.tip, 0.65)
-		for index in 25:
-			path.append(trace.start.bezier_interpolate(trace.control, control2, trace.tip, index / 24.0))
-		_draw_streak(path, trace.width, trace.opacity, Vector2.ZERO)
+		for index in STREAK_POINTS:
+			var progress := float(index) / (STREAK_POINTS - 1)
+			path.append(trace.start.bezier_interpolate(trace.control, control2, trace.tip, progress))
+		_append_streak(vertices, colors, path, trace.width, trace.opacity * 0.58, Vector2.ZERO)
+	_draw_streaks(vertices, colors)
 
 
 func _streak_triangles(count: int) -> PackedInt32Array:
-	# The same two strip layouts are reused for every swing.
-	if _streak_indices.has(count): return _streak_indices[count]
-	var indices := PackedInt32Array()
+	# Extend the cached index buffer only when a longer batch first appears.
 	var stride := TRAIL_OFFSETS.size()
-	for row in range(1, count):
-		for column in range(1, stride):
-			var v := row * stride + column
-			indices.append_array(PackedInt32Array([v - stride - 1, v - stride, v, v - stride - 1, v, v - 1]))
-	_streak_indices[count] = indices
-	return indices
+	var strip_size := STREAK_POINTS * stride
+	var indices_per_strip := (STREAK_POINTS - 1) * (stride - 1) * 6
+	for base in range(_indexed_vertices, count, strip_size):
+		for row in range(1, STREAK_POINTS):
+			for column in range(1, stride):
+				var v := base + row * stride + column
+				_streak_indices.append_array(PackedInt32Array([v - stride - 1, v - stride, v, v - stride - 1, v, v - 1]))
+	_indexed_vertices = maxi(count, _indexed_vertices)
+	if count == _indexed_vertices: return _streak_indices
+	return _streak_indices.slice(0, roundi(float(count) / strip_size) * indices_per_strip)
 
 
-func _draw_streak(path: PackedVector2Array, width: float, opacity: float, origin: Vector2, hub := Vector2.INF) -> void:
-	var vertices := PackedVector2Array()
-	var colors := PackedColorArray()
+static func _append_streak(vertices: PackedVector2Array, colors: PackedColorArray, path: PackedVector2Array, width: float, opacity: float, origin: Vector2) -> void:
 	var last := path.size() - 1
 	for index in path.size():
 		var t := float(index) / last
-		var normal: Vector2
-		if hub.is_finite():
-			# Radial sections keep the inside edge from folding over itself
-			# at the tight left and right turns of the spiral.
-			normal = (path[index] - hub).normalized()
-		else:
-			var tangent := path[mini(index + 1, last)] - path[maxi(index - 1, 0)]
-			normal = tangent.normalized().orthogonal()
+		var tangent := path[mini(index + 1, last)] - path[maxi(index - 1, 0)]
+		var normal := tangent.normalized().orthogonal()
 		var taper := sqrt(maxf(0.0, sin(t * PI)))
 		for column in TRAIL_OFFSETS.size():
 			var offset: float = TRAIL_OFFSETS[column] * width * taper
@@ -241,11 +273,14 @@ func _draw_streak(path: PackedVector2Array, width: float, opacity: float, origin
 			var color: Color = TRAIL_COLORS[column]
 			color.a *= opacity * taper
 			colors.append(color)
+
+
+func _draw_streaks(vertices: PackedVector2Array, colors: PackedColorArray) -> void:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_COLOR] = colors
-	arrays[Mesh.ARRAY_INDEX] = _streak_triangles(path.size())
+	arrays[Mesh.ARRAY_INDEX] = _streak_triangles(vertices.size())
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	_meshes.append(mesh)

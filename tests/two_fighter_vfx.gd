@@ -54,15 +54,7 @@ func run() -> void:
 				var snapshot := fighter.snapshot()
 				check(traces == effect.scarf_afterimages() and fighter.snapshot()==snapshot,"display is deterministic and read only")
 			var dimensions := fighter._stats().standing_body
-			for arm in 2:
-				for sample in range(1, 13):
-					var right := Presentation.AttackEffects.vortex_path(dimensions, sample, 1, arm)
-					var left := Presentation.AttackEffects.vortex_path(dimensions, sample, -1, arm)
-					for i in right.size():
-						check(right[i].is_equal_approx(left[i] * Vector2(-1, 1)), "each vortex strand mirrors with facing")
-						check(absf(right[i].x) <= 124.801 and right[i].y >= -109.501, "vortex follows the expanded sweep")
-					var hub := Vector2(0, -dimensions.y * 0.55)
-					check(right[-1].distance_to(hub) < right[0].distance_to(hub), "the trail spirals inward")
+			_check_scarf_arcs(dimensions)
 			fighter.state = FighterController.State.ATTACK_RECOVERY
 			fighter.attack_phase_tick = 5
 			visual.sync_visual(0)
@@ -92,3 +84,21 @@ func run() -> void:
 	for failure: String in failures: push_error(failure)
 	print("TWO_FIGHTER_VFX: "+("PASS" if failures.is_empty() else "FAIL"))
 	quit(0 if failures.is_empty() else 1)
+
+func _check_scarf_arcs(body: Vector2) -> void:
+	var effects := Presentation.AttackEffects
+	for tick in 12:
+		var bright := 0
+		var fading := 0
+		for arc: Array in effects.SCARF_ARCS:
+			var right: Dictionary = effects.scarf_arc(body, tick, 1, arc)
+			var left: Dictionary = effects.scarf_arc(body, tick, -1, arc)
+			var previous: Dictionary = effects.scarf_arc(body, tick - 1, 1, arc)
+			if right.opacity >= 0.9: bright += 1
+			if right.opacity > 0 and right.opacity < previous.opacity: fading += 1
+			check(right.path.size() == effects.STREAK_POINTS, "each arc fits a single strip")
+			for i in right.path.size():
+				var point: Vector2 = right.path[i]
+				check(point.is_equal_approx(left.path[i] * Vector2(-1, 1)), "each stroke mirrors with facing")
+				check(absf(point.x) <= 124.801 and point.y >= -109.501 and point.y < 0.0, "arc stays inside the sweep extents")
+		check(bright >= 3 and fading >= 2, "new sweeps overlap several fading trails throughout the cycle")
