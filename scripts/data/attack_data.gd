@@ -45,6 +45,7 @@ const VALID_TAGS: Array[StringName] = [&"MELEE", &"PROJECTILE", &"MAGIC", &"FIRE
 
 
 # v4 optional attack behavior. v3 retains its original single-box behavior.
+@export var uses_overhead_sweep := false
 @export var hit_windows: Array[Dictionary] = []
 @export var pull_ticks := 0
 @export var pull_stop_distance := 64.0
@@ -99,7 +100,7 @@ func _valid_behavior() -> bool:
 		if not window.get("tick") is int or int(window.tick) <= previous_tick or int(window.tick) > active_ticks: return false
 		previous_tick = int(window.tick)
 		var boxes: Variant = window.get("boxes")
-		if not boxes is Array or boxes.is_empty(): return false
+		if not boxes is Array or (boxes.is_empty() != uses_overhead_sweep): return false
 		for box: Variant in boxes:
 			if not box is Rect2 or not box.has_area(): return false
 		for key: String in ["damage", "knockback", "pull_ticks", "pull_stop_distance"]:

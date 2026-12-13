@@ -51,6 +51,10 @@ static func _job_chain(leaf_id: StringName, catalog: LoadoutCatalog):
 static func _apply_layer(profile: RuntimeCombatProfile, layer: Resource) -> StringName:
 	if layer is AccessoryData and layer.active_ability != null:
 		profile.active_ability = layer.active_ability.duplicate(true) as AccessoryAbilityData
+		if profile.active_ability.reach_in_body_heights > 0:
+			profile.active_ability.reach = profile.stats.standing_body.y * profile.active_ability.reach_in_body_heights
+		if profile.active_ability.diameter_in_body_heights > 0:
+			profile.active_ability.hitbox_size = Vector2.ONE * profile.stats.standing_body.y * profile.active_ability.diameter_in_body_heights
 	var modifiers: Array[StatModifier] = layer.get("stat_modifiers") as Array[StatModifier]
 	var patches: Array[MoveSlotPatch] = layer.get("move_slot_patches") as Array[MoveSlotPatch]
 	var stat_writes: Dictionary = {}

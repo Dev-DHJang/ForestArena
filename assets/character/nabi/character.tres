@@ -8,6 +8,11 @@
 [sub_resource type="Resource" id="CharacterStats_nabi"]
 script = ExtResource("2_stats")
 schema_version = 2
+standing_body = Vector2(42, 70)
+ground_release_hand = Vector2(38.19, -32.74)
+air_release_hand = Vector2(18.67, -33.10)
+ground_cast_hand = Vector2(57.29, -37.28)
+air_cast_hand = Vector2(25.47, -36.5)
 max_hp = 100.0
 weight = 0.92
 ground_speed = 335.0

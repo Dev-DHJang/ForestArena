@@ -1,0 +1,855 @@
+{
+  "schema_version": 1,
+  "reviewer": "combo",
+  "sources": {
+    "_workspace/combat-gear-refresh/motions/catalog.json": "1e810b74f7ca2f9f47c3572629217f295d92b6f83a356bb01504aefb38cc8659",
+    "_workspace/combat-gear-refresh/motions/ja-hyun__equipment_yoyo_air.png": "edf215fe33caaa232e6541c045d732caf37840f99db5f3daa4edb6f399d09cc4",
+    "_workspace/combat-gear-refresh/motions/ja-hyun__equipment_yoyo_air.tres": "883d9a1b66583b02c966a3adf0d8183db2863e19ab7c611f914d5691a0caac65",
+    "_workspace/combat-gear-refresh/motions/ja-hyun__equipment_yoyo_ground.png": "c9a1268adae776c190327b532de12dc6fb6f50dd603e44ca5dc4a105ea45c908",
+    "_workspace/combat-gear-refresh/motions/ja-hyun__equipment_yoyo_ground.tres": "f1818813fa4ff722988b277a5e806997cafc84bc4e12c165ebece2a378189ba9",
+    "_workspace/combat-gear-refresh/motions/ja-hyun__special_scarf_sweep.png": "f19a03d2715ae214dabc4bff5233b9e08e26dd533deac14cb0a11947b87afade",
+    "_workspace/combat-gear-refresh/motions/ja-hyun__special_scarf_sweep.tres": "793c8ced8e1cb4178d97c344a821a1e5a8c3f7151a53bb659cd9804c5235bffc",
+    "_workspace/combat-gear-refresh/motions/nabi__equipment_yoyo_air.png": "8298a5a765b5b2989e82420d875e6db835868810172a25f4540771bc6d787d53",
+    "_workspace/combat-gear-refresh/motions/nabi__equipment_yoyo_air.tres": "3853eb2f65da6cbe91da589aea16e710432adff84cbea1eb4de7ea79ca6643e2",
+    "_workspace/combat-gear-refresh/motions/nabi__equipment_yoyo_ground.png": "896621b7738de9d15ba45e49bb084d223ffaf977f01b036ecc7ef233207f6790",
+    "_workspace/combat-gear-refresh/motions/nabi__equipment_yoyo_ground.tres": "f048bdb629fc205045ad64a98ce6b32ab147c117aa3c7668a2467c60605e521a",
+    "_workspace/combat-gear-refresh/motions/scope.json": "37801aa70cb1b8e070843d6293b437a2b728785c9dbd0ae803a31693f08e0fa1",
+    "assets/character/ja-hyun/character.tres": "c1f3cb55c380f0b169cb6fbb7d385e63a7b7b69216b782a8ab619c5b4a12ba96",
+    "assets/character/manifest.json": "b26820ce0e80afe875f346a8600665e3196600364455cca677dcdb4b26972ba9",
+    "assets/character/nabi/character.tres": "ec16c72c3fb8e5a6a0d46be4e0469ac1058e747df3a5046b9ef7ec9320d28c42",
+    "assets/combat/movesets/two_fighter_ja_hyun_moveset.tres": "cccdb4666edff27072f7766a4660c3e046bdbdf7237a060c983b6d111a9540c6",
+    "assets/combat/movesets/two_fighter_nabi_moveset.tres": "6a73ae14060551e5bc9090870b2ec4f08527bcd4fbbff5fafac8e187fd5fc07b",
+    "assets/loadouts/pebble_yoyo_accessory.tres": "178e5142c77514ab4c0ce2c01f3cfd99656698fd301445ba59c4120846ff14e7",
+    "docs/contracts/attack-system-v01.json": "f0e11986f0b68b6aab18619466b79ca9f58fae4ec25014e38cb0f1a2e8eebbe7",
+    "docs/gameplay/combat.md": "b43a1c039e6c2523eb268892989165e3a06a7dbcabc2599ca72452198296bf8d",
+    "docs/gameplay/pebble-yoyo.md": "42f0bcf317441d0e4d23a53d56ef3d82c565a257a23751ceda12c2f11d707618",
+    "forest_arena/data/character_display_layout_v01.json": "2bb29521bed7449f91e22aad551323c3280f2825eaa8202660182f71d3c274ea",
+    "scripts/data/accessory_ability_data.gd": "2c0cc0475e2bb68f9b90e2dce16e91aa853e5f572f4585d36d926bf19c3f70c1",
+    "scripts/data/attack_data.gd": "1b892a1a565e23fbe4b1c24622da61c332f17652f54f0721c47ff66dcd3fa0a5",
+    "scripts/data/combat_rules.gd": "60651f6283714d382efd41cca16fd7454021ac5258652fa21016dce6b1f5e808",
+    "scripts/equipment_visual.gd": "447dfbc48cd1c452dbdc339b451ea4db69c5f537afbccbab6cc5d14c76939e91",
+    "scripts/fighter_attack_effects.gd": "9580e3b4167728dcf7b1a54ca01549146445f3488a45f7e1258e6faf18c3b553",
+    "scripts/fighter_controller.gd": "d1e246c616bd04c0c9a2acfa5bf0fbe2766cf1dc4ba0247ae505a10f639715d5",
+    "scripts/hit_resolver.gd": "017036726149aa5bead775bc3d29fc8c4c15e092d81d236e14e8fdaccc5d41ed",
+    "scripts/local_fighter_presentation.gd": "54c5858be9e8aa1b636f57d38fd9b7b4ce8702e6f4592aa3aca94b14f1f88a51",
+    "scripts/match_controller.gd": "08957799759d0d02f97e12a00840004a21b03618b211158c17f6529365bd37e6",
+    "tools/forest_arena/motion_layout.py": "64ef966a8887211c7b3cf68b5f6bf082cd621fe34cbc43bece22aa52a82235c5",
+    "tools/forest_arena/motion_review_candidate_frames.gd": "9d0282f42e5f83a239d3e2aeb418e09709aabe98743547d9e216f7b6d6d85bb4",
+    "tools/forest_arena/motion_review_candidates.py": "8a5372f535f33462086666693d434146d37ae195aed7ec919a110cc924328e79",
+    "tools/forest_arena/motion_review_timeline.gd": "1e7dc43c714280878c1a75fff213bd28899bf0f9d149e70a4f44825a2f877eb3",
+    "tools/forest_arena/review_motion_actions.py": "8cfe59d490251bc01eb87d4420ec8bdd24a5612ca132626fa9703481b864f2f9"
+  },
+  "timeline_sha256": "5cc5f4ff756d51285a5cc34930b283070ebfd32319ad8fca9f4419aece58497a",
+  "motions": [
+    {
+      "character_id": "ja-hyun",
+      "motion": "equipment_yoyo_air",
+      "path": "_workspace/combat-gear-refresh/motions/ja-hyun__equipment_yoyo_air.png",
+      "sha256": "edf215fe33caaa232e6541c045d732caf37840f99db5f3daa4edb6f399d09cc4",
+      "sprite_frames_path": "_workspace/combat-gear-refresh/motions/ja-hyun__equipment_yoyo_air.tres",
+      "sprite_frames_sha256": "883d9a1b66583b02c966a3adf0d8183db2863e19ab7c611f914d5691a0caac65",
+      "expected_action": "손목을 당겼다가 손을 펴서 요요를 던지고 돌아오는 원반을 손안에서 받는다.",
+      "action_source": "docs/gameplay/pebble-yoyo.md",
+      "action_source_sha256": "42f0bcf317441d0e4d23a53d56ef3d82c565a257a23751ceda12c2f11d707618",
+      "materials": {
+        "boards/ja-hyun__equipment_yoyo_air.jpg": "5871c49ff1cee061326b876613c53bd21fdd96d728befd51a041966cb2a56f95",
+        "sheets/ja-hyun__equipment_yoyo_air.png": "edf215fe33caaa232e6541c045d732caf37840f99db5f3daa4edb6f399d09cc4"
+      },
+      "runtime_variants": [
+        {
+          "attack_id": "state:equipment_yoyo_air",
+          "sequence": [
+            [
+              0,
+              "startup",
+              "equipment_yoyo_air",
+              33.3333333333334
+            ],
+            [
+              1,
+              "startup",
+              "equipment_yoyo_air",
+              33.3333333333334
+            ],
+            [
+              2,
+              "startup",
+              "equipment_yoyo_air",
+              33.3333333333334
+            ],
+            [
+              3,
+              "extend",
+              "equipment_yoyo_air",
+              66.6666666666668
+            ],
+            [
+              4,
+              "extend",
+              "equipment_yoyo_air",
+              66.6666666666668
+            ],
+            [
+              5,
+              "extend",
+              "equipment_yoyo_air",
+              66.6666666666668
+            ],
+            [
+              6,
+              "extend",
+              "equipment_yoyo_air",
+              50.0000000000001
+            ],
+            [
+              7,
+              "extend",
+              "equipment_yoyo_air",
+              50.0000000000001
+            ],
+            [
+              8,
+              "return",
+              "equipment_yoyo_air",
+              66.6666666666668
+            ],
+            [
+              9,
+              "return",
+              "equipment_yoyo_air",
+              66.6666666666668
+            ],
+            [
+              10,
+              "return",
+              "equipment_yoyo_air",
+              66.6666666666668
+            ],
+            [
+              11,
+              "return",
+              "equipment_yoyo_air",
+              50.0000000000001
+            ],
+            [
+              12,
+              "return",
+              "equipment_yoyo_air",
+              50.0000000000001
+            ],
+            [
+              13,
+              "recovery",
+              "equipment_yoyo_air",
+              33.3333333333334
+            ],
+            [
+              14,
+              "recovery",
+              "equipment_yoyo_air",
+              33.3333333333334
+            ],
+            [
+              15,
+              "recovery",
+              "equipment_yoyo_air",
+              33.3333333333334
+            ]
+          ]
+        }
+      ],
+      "checks": {
+        "all_frames": true,
+        "normal_playback": false,
+        "slow_playback": false,
+        "runtime_timing": false,
+        "mirrored": false,
+        "small_scale": false
+      },
+      "status": "fix",
+      "observations": "몸통을 향해 손목을 당기고 팔을 뻗어 손바닥을 편 뒤, 손을 감고 가슴으로 거둔다. 지상은 두 발을 디디며 공중은 양 무릎을 접고 있다. 네 시트의 손·발·귀·꼬리에는 셀 잘림이 없다.",
+      "issues": [
+        {
+          "frames": [
+            8
+          ],
+          "reason": "완전 전개 때 새 손 위치와 기존 전투 손 위치가 달라 보이는 사거리가 키 3배에서 벗어난다.",
+          "required_change": "후보 전체 전개 위치의 손 좌표를 전투 원점과 맞춰 실제 경기에서 재측정한다."
+        }
+      ],
+      "drafts": [],
+      "asset_type": "animation-candidate",
+      "reuse_approved_runtime": false
+    },
+    {
+      "character_id": "ja-hyun",
+      "motion": "equipment_yoyo_ground",
+      "path": "_workspace/combat-gear-refresh/motions/ja-hyun__equipment_yoyo_ground.png",
+      "sha256": "c9a1268adae776c190327b532de12dc6fb6f50dd603e44ca5dc4a105ea45c908",
+      "sprite_frames_path": "_workspace/combat-gear-refresh/motions/ja-hyun__equipment_yoyo_ground.tres",
+      "sprite_frames_sha256": "f1818813fa4ff722988b277a5e806997cafc84bc4e12c165ebece2a378189ba9",
+      "expected_action": "손목을 당겼다가 손을 펴서 요요를 던지고 돌아오는 원반을 손안에서 받는다.",
+      "action_source": "docs/gameplay/pebble-yoyo.md",
+      "action_source_sha256": "42f0bcf317441d0e4d23a53d56ef3d82c565a257a23751ceda12c2f11d707618",
+      "materials": {
+        "boards/ja-hyun__equipment_yoyo_ground.jpg": "d44402b62129fdd12cc97fc96f1e204cee192740e2c566f5b08de634000a6802",
+        "sheets/ja-hyun__equipment_yoyo_ground.png": "c9a1268adae776c190327b532de12dc6fb6f50dd603e44ca5dc4a105ea45c908"
+      },
+      "runtime_variants": [
+        {
+          "attack_id": "state:equipment_yoyo_ground",
+          "sequence": [
+            [
+              0,
+              "startup",
+              "equipment_yoyo_ground",
+              33.3333333333334
+            ],
+            [
+              1,
+              "startup",
+              "equipment_yoyo_ground",
+              33.3333333333334
+            ],
+            [
+              2,
+              "startup",
+              "equipment_yoyo_ground",
+              33.3333333333334
+            ],
+            [
+              3,
+              "extend",
+              "equipment_yoyo_ground",
+              66.6666666666668
+            ],
+            [
+              4,
+              "extend",
+              "equipment_yoyo_ground",
+              66.6666666666668
+            ],
+            [
+              5,
+              "extend",
+              "equipment_yoyo_ground",
+              66.6666666666668
+            ],
+            [
+              6,
+              "extend",
+              "equipment_yoyo_ground",
+              50.0000000000001
+            ],
+            [
+              7,
+              "extend",
+              "equipment_yoyo_ground",
+              50.0000000000001
+            ],
+            [
+              8,
+              "return",
+              "equipment_yoyo_ground",
+              66.6666666666668
+            ],
+            [
+              9,
+              "return",
+              "equipment_yoyo_ground",
+              66.6666666666668
+            ],
+            [
+              10,
+              "return",
+              "equipment_yoyo_ground",
+              66.6666666666668
+            ],
+            [
+              11,
+              "return",
+              "equipment_yoyo_ground",
+              50.0000000000001
+            ],
+            [
+              12,
+              "return",
+              "equipment_yoyo_ground",
+              50.0000000000001
+            ],
+            [
+              13,
+              "recovery",
+              "equipment_yoyo_ground",
+              33.3333333333334
+            ],
+            [
+              14,
+              "recovery",
+              "equipment_yoyo_ground",
+              33.3333333333334
+            ],
+            [
+              15,
+              "recovery",
+              "equipment_yoyo_ground",
+              33.3333333333334
+            ]
+          ]
+        }
+      ],
+      "checks": {
+        "all_frames": true,
+        "normal_playback": false,
+        "slow_playback": false,
+        "runtime_timing": false,
+        "mirrored": false,
+        "small_scale": false
+      },
+      "status": "fix",
+      "observations": "몸통을 향해 손목을 당기고 팔을 뻗어 손바닥을 편 뒤, 손을 감고 가슴으로 거둔다. 지상은 두 발을 디디며 공중은 양 무릎을 접고 있다. 네 시트의 손·발·귀·꼬리에는 셀 잘림이 없다.",
+      "issues": [
+        {
+          "frames": [
+            8
+          ],
+          "reason": "완전 전개 때 새 손 위치와 기존 전투 손 위치가 달라 보이는 사거리가 키 3배에서 벗어난다.",
+          "required_change": "후보 전체 전개 위치의 손 좌표를 전투 원점과 맞춰 실제 경기에서 재측정한다."
+        }
+      ],
+      "drafts": [],
+      "asset_type": "animation-candidate",
+      "reuse_approved_runtime": false
+    },
+    {
+      "character_id": "ja-hyun",
+      "motion": "special_scarf_sweep",
+      "path": "_workspace/combat-gear-refresh/motions/ja-hyun__special_scarf_sweep.png",
+      "sha256": "f19a03d2715ae214dabc4bff5233b9e08e26dd533deac14cb0a11947b87afade",
+      "sprite_frames_path": "_workspace/combat-gear-refresh/motions/ja-hyun__special_scarf_sweep.tres",
+      "sprite_frames_sha256": "793c8ced8e1cb4178d97c344a821a1e5a8c3f7151a53bb659cd9804c5235bffc",
+      "expected_action": "발을 딛고 팔·손목이 좌우로 빠르게 왕복하며 천 끝이 뒤따른다.",
+      "action_source": "docs/gameplay/combat.md",
+      "action_source_sha256": "b43a1c039e6c2523eb268892989165e3a06a7dbcabc2599ca72452198296bf8d",
+      "materials": {
+        "boards/ja-hyun__special_scarf_sweep.jpg": "8097eb5b1ea3d2c474580013d438a3c1814d11e461fd3e1a002bc654495d1f48",
+        "sheets/ja-hyun__special_scarf_sweep.png": "f19a03d2715ae214dabc4bff5233b9e08e26dd533deac14cb0a11947b87afade"
+      },
+      "runtime_variants": [
+        {
+          "attack_id": "ja-hyun-special",
+          "sequence": [
+            [
+              0,
+              "startup",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              1,
+              "startup",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              2,
+              "startup",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              3,
+              "startup",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              4,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              5,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              6,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              7,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              8,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              9,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              10,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              11,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              12,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              13,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              14,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              15,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              16,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              17,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              18,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              19,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              20,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              21,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              22,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              23,
+              "active",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              24,
+              "recovery",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              25,
+              "recovery",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              26,
+              "recovery",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              27,
+              "recovery",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              28,
+              "recovery",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              29,
+              "recovery",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              30,
+              "recovery",
+              "special_scarf_sweep",
+              50.0000000000001
+            ],
+            [
+              31,
+              "recovery",
+              "special_scarf_sweep",
+              50.0000000000001
+            ]
+          ]
+        }
+      ],
+      "checks": {
+        "all_frames": true,
+        "normal_playback": false,
+        "slow_playback": false,
+        "runtime_timing": false,
+        "mirrored": false,
+        "small_scale": false
+      },
+      "status": "fix",
+      "observations": "양발을 딛고 주먹이 몸 앞을 지나 좌우로 교대한다. 얼굴·귀·의상은 대표 세트와 일치한다. 두 번 보이는 올려치는 그림에서 오른쪽 천 끝과 빛 궤적이 셀 경계에 잘려 각진 끝이 생긴다.",
+      "issues": [
+        {
+          "frames": [
+            10,
+            18
+          ],
+          "reason": "128 셀의 x127에서 천과 밝은 잔상이 수직으로 잘린다.",
+          "required_change": "원본 여백을 회수해 천 끝이 보이도록 셀을 다시 배치하고 몸·손 기준점을 보정한다."
+        }
+      ],
+      "drafts": [],
+      "asset_type": "animation-candidate",
+      "reuse_approved_runtime": false
+    },
+    {
+      "character_id": "nabi",
+      "motion": "equipment_yoyo_air",
+      "path": "_workspace/combat-gear-refresh/motions/nabi__equipment_yoyo_air.png",
+      "sha256": "8298a5a765b5b2989e82420d875e6db835868810172a25f4540771bc6d787d53",
+      "sprite_frames_path": "_workspace/combat-gear-refresh/motions/nabi__equipment_yoyo_air.tres",
+      "sprite_frames_sha256": "3853eb2f65da6cbe91da589aea16e710432adff84cbea1eb4de7ea79ca6643e2",
+      "expected_action": "손목을 당겼다가 손을 펴서 요요를 던지고 돌아오는 원반을 손안에서 받는다.",
+      "action_source": "docs/gameplay/pebble-yoyo.md",
+      "action_source_sha256": "42f0bcf317441d0e4d23a53d56ef3d82c565a257a23751ceda12c2f11d707618",
+      "materials": {
+        "boards/nabi__equipment_yoyo_air.jpg": "2884dcfa79a41e18ee68348388fbef3ed95284c67711107ccb318b1ecd78ae7b",
+        "sheets/nabi__equipment_yoyo_air.png": "8298a5a765b5b2989e82420d875e6db835868810172a25f4540771bc6d787d53"
+      },
+      "runtime_variants": [
+        {
+          "attack_id": "state:equipment_yoyo_air",
+          "sequence": [
+            [
+              0,
+              "startup",
+              "equipment_yoyo_air",
+              33.3333333333334
+            ],
+            [
+              1,
+              "startup",
+              "equipment_yoyo_air",
+              33.3333333333334
+            ],
+            [
+              2,
+              "startup",
+              "equipment_yoyo_air",
+              33.3333333333334
+            ],
+            [
+              3,
+              "extend",
+              "equipment_yoyo_air",
+              66.6666666666668
+            ],
+            [
+              4,
+              "extend",
+              "equipment_yoyo_air",
+              66.6666666666668
+            ],
+            [
+              5,
+              "extend",
+              "equipment_yoyo_air",
+              66.6666666666668
+            ],
+            [
+              6,
+              "extend",
+              "equipment_yoyo_air",
+              50.0000000000001
+            ],
+            [
+              7,
+              "extend",
+              "equipment_yoyo_air",
+              50.0000000000001
+            ],
+            [
+              8,
+              "return",
+              "equipment_yoyo_air",
+              66.6666666666668
+            ],
+            [
+              9,
+              "return",
+              "equipment_yoyo_air",
+              66.6666666666668
+            ],
+            [
+              10,
+              "return",
+              "equipment_yoyo_air",
+              66.6666666666668
+            ],
+            [
+              11,
+              "return",
+              "equipment_yoyo_air",
+              50.0000000000001
+            ],
+            [
+              12,
+              "return",
+              "equipment_yoyo_air",
+              50.0000000000001
+            ],
+            [
+              13,
+              "recovery",
+              "equipment_yoyo_air",
+              33.3333333333334
+            ],
+            [
+              14,
+              "recovery",
+              "equipment_yoyo_air",
+              33.3333333333334
+            ],
+            [
+              15,
+              "recovery",
+              "equipment_yoyo_air",
+              33.3333333333334
+            ]
+          ]
+        }
+      ],
+      "checks": {
+        "all_frames": true,
+        "normal_playback": false,
+        "slow_playback": false,
+        "runtime_timing": false,
+        "mirrored": false,
+        "small_scale": false
+      },
+      "status": "fix",
+      "observations": "몸통을 향해 손목을 당기고 팔을 뻗어 손바닥을 편 뒤, 손을 감고 가슴으로 거둔다. 지상은 두 발을 디디며 공중은 양 무릎을 접고 있다. 네 시트의 손·발·귀·꼬리에는 셀 잘림이 없다.",
+      "issues": [
+        {
+          "frames": [
+            8
+          ],
+          "reason": "완전 전개 때 새 손 위치와 기존 전투 손 위치가 달라 보이는 사거리가 키 3배에서 벗어난다.",
+          "required_change": "후보 전체 전개 위치의 손 좌표를 전투 원점과 맞춰 실제 경기에서 재측정한다."
+        }
+      ],
+      "drafts": [],
+      "asset_type": "animation-candidate",
+      "reuse_approved_runtime": false
+    },
+    {
+      "character_id": "nabi",
+      "motion": "equipment_yoyo_ground",
+      "path": "_workspace/combat-gear-refresh/motions/nabi__equipment_yoyo_ground.png",
+      "sha256": "896621b7738de9d15ba45e49bb084d223ffaf977f01b036ecc7ef233207f6790",
+      "sprite_frames_path": "_workspace/combat-gear-refresh/motions/nabi__equipment_yoyo_ground.tres",
+      "sprite_frames_sha256": "f048bdb629fc205045ad64a98ce6b32ab147c117aa3c7668a2467c60605e521a",
+      "expected_action": "손목을 당겼다가 손을 펴서 요요를 던지고 돌아오는 원반을 손안에서 받는다.",
+      "action_source": "docs/gameplay/pebble-yoyo.md",
+      "action_source_sha256": "42f0bcf317441d0e4d23a53d56ef3d82c565a257a23751ceda12c2f11d707618",
+      "materials": {
+        "boards/nabi__equipment_yoyo_ground.jpg": "202360b8e3671d8668760e8f63b7bb7fb60bc25c3867110376b57f228a4ff3c1",
+        "sheets/nabi__equipment_yoyo_ground.png": "896621b7738de9d15ba45e49bb084d223ffaf977f01b036ecc7ef233207f6790"
+      },
+      "runtime_variants": [
+        {
+          "attack_id": "state:equipment_yoyo_ground",
+          "sequence": [
+            [
+              0,
+              "startup",
+              "equipment_yoyo_ground",
+              33.3333333333334
+            ],
+            [
+              1,
+              "startup",
+              "equipment_yoyo_ground",
+              33.3333333333334
+            ],
+            [
+              2,
+              "startup",
+              "equipment_yoyo_ground",
+              33.3333333333334
+            ],
+            [
+              3,
+              "extend",
+              "equipment_yoyo_ground",
+              66.6666666666668
+            ],
+            [
+              4,
+              "extend",
+              "equipment_yoyo_ground",
+              66.6666666666668
+            ],
+            [
+              5,
+              "extend",
+              "equipment_yoyo_ground",
+              66.6666666666668
+            ],
+            [
+              6,
+              "extend",
+              "equipment_yoyo_ground",
+              50.0000000000001
+            ],
+            [
+              7,
+              "extend",
+              "equipment_yoyo_ground",
+              50.0000000000001
+            ],
+            [
+              8,
+              "return",
+              "equipment_yoyo_ground",
+              66.6666666666668
+            ],
+            [
+              9,
+              "return",
+              "equipment_yoyo_ground",
+              66.6666666666668
+            ],
+            [
+              10,
+              "return",
+              "equipment_yoyo_ground",
+              66.6666666666668
+            ],
+            [
+              11,
+              "return",
+              "equipment_yoyo_ground",
+              50.0000000000001
+            ],
+            [
+              12,
+              "return",
+              "equipment_yoyo_ground",
+              50.0000000000001
+            ],
+            [
+              13,
+              "recovery",
+              "equipment_yoyo_ground",
+              33.3333333333334
+            ],
+            [
+              14,
+              "recovery",
+              "equipment_yoyo_ground",
+              33.3333333333334
+            ],
+            [
+              15,
+              "recovery",
+              "equipment_yoyo_ground",
+              33.3333333333334
+            ]
+          ]
+        }
+      ],
+      "checks": {
+        "all_frames": true,
+        "normal_playback": false,
+        "slow_playback": false,
+        "runtime_timing": false,
+        "mirrored": false,
+        "small_scale": false
+      },
+      "status": "fix",
+      "observations": "몸통을 향해 손목을 당기고 팔을 뻗어 손바닥을 편 뒤, 손을 감고 가슴으로 거둔다. 지상은 두 발을 디디며 공중은 양 무릎을 접고 있다. 네 시트의 손·발·귀·꼬리에는 셀 잘림이 없다.",
+      "issues": [
+        {
+          "frames": [
+            8
+          ],
+          "reason": "완전 전개 때 새 손 위치와 기존 전투 손 위치가 달라 보이는 사거리가 키 3배에서 벗어난다.",
+          "required_change": "후보 전체 전개 위치의 손 좌표를 전투 원점과 맞춰 실제 경기에서 재측정한다."
+        }
+      ],
+      "drafts": [],
+      "asset_type": "animation-candidate",
+      "reuse_approved_runtime": false
+    }
+  ],
+  "candidate_selection": {
+    "catalog_path": "_workspace/combat-gear-refresh/motions/catalog.json",
+    "catalog_sha256": "1e810b74f7ca2f9f47c3572629217f295d92b6f83a356bb01504aefb38cc8659",
+    "scope_path": "_workspace/combat-gear-refresh/motions/scope.json",
+    "scope_sha256": "37801aa70cb1b8e070843d6293b437a2b728785c9dbd0ae803a31693f08e0fa1",
+    "approval_status": "pending"
+  },
+  "reviewer_role": "qa",
+  "approval_status": "pending",
+  "evidence_sha256": {
+    "index.html": "e4cae009508bad682566a02f2f455e49d7380a3912f61a29e1540090a7dafed3",
+    "timeline.json": "5cc5f4ff756d51285a5cc34930b283070ebfd32319ad8fca9f4419aece58497a"
+  }
+}

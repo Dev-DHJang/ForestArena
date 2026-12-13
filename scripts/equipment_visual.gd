@@ -32,11 +32,12 @@ func display_tip() -> Vector2:
 	if fighter.equipment_phase in ["startup", "recovery"]: return root_point
 	var tip := to_local(fighter.equipment_position)
 	if fighter.equipment_phase == "return":
-		# Return has no hitbox. Ease its drawing into the animated palm so the
-		# catch never jumps from the fixed combat origin to the hand next frame.
+		# The wrist pulls back on the first return pose. Take up the slack
+		# immediately, then slow the disc as it arrives in the moving palm.
 		var ability := fighter.equipment_ability()
 		var progress := clampf(float(fighter.equipment_phase_tick + 1) / float(ability.return_ticks),0.0,1.0)
 		tip += (root_point - to_local(fighter.equipment_origin())) * progress
+		tip = tip.lerp(root_point, progress)
 	return tip
 
 func _draw() -> void:
@@ -50,9 +51,9 @@ func _draw() -> void:
 	var root_point := string_root()
 	var tip := display_tip()
 	if root_point.distance_to(tip) > 2.0:
-		draw_line(root_point, tip, Color("fff0ca"), 1.8, true)
+		draw_line(root_point, tip, Color("fff0ca"), minf(1.0, ability.hitbox_size.x * 0.24), true)
 	if _texture != null:
 		# Rotation changes only the drawing, never the authoritative square hitbox.
 		draw_set_transform(tip, display_rotation())
-		draw_texture_rect(_texture, Rect2(Vector2(-14,-14),Vector2(28,28)), false)
+		draw_texture_rect(_texture, Rect2(-ability.hitbox_size * 0.5, ability.hitbox_size), false)
 		draw_set_transform(Vector2.ZERO)

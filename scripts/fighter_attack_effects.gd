@@ -1,6 +1,7 @@
 extends Node2D
 ## Read-only cloth and claw trails. Hit detection remains in FighterController.
 const ClawPaths := preload("res://scripts/claw_attack_paths.gd")
+const Sweep := preload("res://scripts/scarf_sweep_geometry.gd")
 const ScarfPaths := preload("res://scripts/scarf_attack_paths.gd")
 const SCARF_TEXTURE_ID := "fa.ui.menu.v07.character.ja-hyun"
 # The fallback coordinates below were inspected only on these exact drawings.
@@ -23,14 +24,22 @@ var sprite: AnimatedSprite2D
 # Supplied by the read-only presentation for the exact hashed artwork entry.
 var frame_anchors: Array = []
 var phase_frame_ranges: Array = []
+var sweep_history: Array[int] = []
 var artwork_sha256 := ""
+# Optional client display clock; never written back into the fighter.
+var presentation_phase_tick := -1
 var _scarf: Texture2D
 # Canvas commands hold RIDs: retain mesh resources until the next redraw.
 var _meshes: Array[ArrayMesh] = []
+var _streak_indices := PackedInt32Array()
+var _indexed_vertices := 0
 var _cloth_clock_ticks := -1.0
 
 func _process(_delta: float) -> void:
 	queue_redraw()
+
+func _attack_tick() -> int:
+	return presentation_phase_tick if presentation_phase_tick >= 0 else fighter.attack_phase_tick
 
 func effect_envelope() -> Vector2:
 	# x: normalised sweep time; y: opacity. Recovery has a brief diminishing tail.
@@ -38,11 +47,11 @@ func effect_envelope() -> Vector2:
 	var attack := fighter.active_attack
 	match fighter.state:
 		FighterController.State.ATTACK_STARTUP:
-			return Vector2(float(fighter.attack_phase_tick) / maxi(attack.startup_ticks, 1), 0.65)
+			return Vector2(float(_attack_tick()) / maxi(attack.startup_ticks, 1), 0.65)
 		FighterController.State.ATTACK_ACTIVE:
-			return Vector2(float(fighter.attack_phase_tick) / maxi(attack.active_ticks - 1, 1), 1.0)
+			return Vector2(float(_attack_tick()) / maxi(attack.active_ticks - 1, 1), 1.0)
 		FighterController.State.ATTACK_RECOVERY:
-			return Vector2(1.0, maxf(0.0, 1.0 - float(fighter.attack_phase_tick) / 7.0))
+			return Vector2(1.0, maxf(0.0, 1.0 - float(_attack_tick()) / 7.0))
 	return Vector2.ZERO
 
 func _anchor(pixel: Vector2) -> Vector2:
@@ -89,139 +98,194 @@ static func _valid_pixel_point(value: Variant) -> bool:
 		if float(coordinate) < 0.0 or float(coordinate) > 128.0: return false
 	return true
 
-func held_scarf_path(anchors: Dictionary, reach_factor := 1.0, previous_heading: Dictionary = {}) -> Dictionary:
-	# The source drawing supplies a continuous collar -> grip -> held tail.
-	# Extend that held tail from its real grip; the other worn tail stays painted.
-	if not anchors.has("scarf_root") or not anchors.has("scarf_hand") or not anchors.has("scarf_tips"): return {}
-	var tips: Variant = anchors.scarf_tips
-	if not tips is Array or tips.size() != 2 or tips[0] == null: return {}
-	for point: Variant in [anchors.scarf_root, anchors.scarf_hand, tips[0]]:
-		if not _valid_pixel_point(point): return {}
-	var collar := _anchor(_pixel_point(anchors.scarf_root))
-	var grip := _anchor(_pixel_point(anchors.scarf_hand))
-	var painted_tip := _anchor(_pixel_point(tips[0]))
-	var direction := painted_tip - grip
-	if direction.length_squared() < 4.0: return {}
-	var heading := direction
-	if not previous_heading.is_empty():
-		var old_tips: Variant = previous_heading.get("scarf_tips", [])
-		if not old_tips is Array or old_tips.size() != 2 or not _valid_pixel_point(old_tips[0]) or not _valid_pixel_point(previous_heading.get("scarf_hand")): return {}
-		heading = _anchor(_pixel_point(old_tips[0])) - _anchor(_pixel_point(previous_heading.scarf_hand))
-		if heading.length_squared() < 4.0: return {}
-	var outward := heading.normalized()
-	var radius := lerpf(226.0, 235.0, absf(outward.y))
-	var extension := clampf(reach_factor, 0.0, 1.0)
-	var end := painted_tip.lerp(collar + outward * radius, extension)
-	return {"start": grip, "control": grip + direction.lerp(heading, extension) * 1.4, "tip": end}
-
 func scarf_afterimages() -> Array[Dictionary]:
-	# Read only authored poses: no random direction, elapsed wall clock or combat
-	# mutation. Three rapidly fading traces suggest speed rather than a solid tail.
 	var traces: Array[Dictionary] = []
-	if fighter == null or sprite == null or phase_frame_ranges.size() != 3: return traces
+	if fighter == null or fighter.active_attack == null or sprite == null or phase_frame_ranges.size() != 3: return traces
 	if fighter.state not in [FighterController.State.ATTACK_ACTIVE, FighterController.State.ATTACK_RECOVERY]: return traces
 	var first := int(phase_frame_ranges[1][0])
-	var last := int(phase_frame_ranges[1][1]) - 1
-	if first < 0 or last < first or last >= frame_anchors.size(): return traces
 	var recovering := fighter.state == FighterController.State.ATTACK_RECOVERY
-	var frame := last if recovering else sprite.frame
-	if frame < first or frame > last: return traces
-	var fade := maxf(0.0, 1.0 - float(fighter.attack_phase_tick) / 5.0) if recovering else 1.0
-	if fade <= 0.0: return traces
-	for age: int in 3:
-		var index := frame - age
-		if index < first: continue
-		if not frame_anchors[index] is Dictionary: continue
-		var path := held_scarf_path(frame_anchors[index])
-		if path.is_empty(): continue
-		var pulse := float(posmod(fighter.attack_phase_tick + age, 3)) / 2.0
-		path["opacity"] = [0.48, 0.29, 0.14][age] * fade
-		path["width"] = 6.0 - float(age)
-		path["from"] = 0.08 + pulse * 0.12
-		path["to"] = 0.94 - pulse * 0.06
-		traces.append(path)
-	# The user's sketch wraps broad broken sweeps above and beside the body.
-	# They are residual paths of the held scarf, never a second solid fabric.
-	var current: Variant = frame_anchors[frame]
-	if not current is Dictionary or held_scarf_path(current).is_empty(): return traces
-	var collar := _anchor(_pixel_point(current.scarf_root))
-	var grip := _anchor(_pixel_point(current.scarf_hand))
-	var sign_x := -1.0 if sprite.flip_h else 1.0
-	var sweep_tick := fighter.active_attack.active_ticks - 1 if recovering else fighter.attack_phase_tick
-	var sweep_step := int(sweep_tick / 6)
-	# Start/end and two controls in local world space, relative to the collar.
-	# Lower sweeps stay above the feet; overhead sweeps reach the upper field.
-	var wraps := [
-		[Vector2(-155,-25),Vector2(-245,-100),Vector2(210,-115),Vector2(175,-55)],
-		[Vector2(155,-80),Vector2(220,-160),Vector2(-160,-170),Vector2(-130,-100)],
-		[Vector2(-150,20),Vector2(-215,-35),Vector2(180,-55),Vector2(160,-5)],
-		[Vector2(-115,-40),Vector2(20,-165),Vector2(175,-200),Vector2(85,-190)],
-		[Vector2(145,15),Vector2(20,-45),Vector2(-195,-155),Vector2(-145,-140)],
-		[Vector2(-105,35),Vector2(-185,-10),Vector2(160,-25),Vector2(110,25)],
-	]
-	for index: int in wraps.size():
-		var knots: Array = wraps[index]
-		var points: Array[Vector2] = []
-		var angle := deg_to_rad([-10.0,7.0,-4.0,11.0][posmod(sweep_step + index, 4)])
-		for knot: Vector2 in knots:
-			var moving := knot.rotated(angle)
-			# Keep the lowest residual above the original lower sweep limit.
-			moving.y = minf(moving.y, 35.0)
-			points.append(collar + Vector2(moving.x * sign_x, moving.y))
-		# A short leading segment travels across each path in six ticks. Nothing
-		# leaves the complete underlying curve visible as a stationary cage.
-		var age := posmod(sweep_tick + index * 2, 6)
-		var head := 0.18 + float(age) / 5.0 * 0.82
-		var tail := maxf(0.0, head - 0.34)
-		if index % 2 == 1:
-			var reverse_head := 1.0 - tail
-			tail = 1.0 - head
-			head = reverse_head
-		var opacity: float = [0.40,0.70,0.80,0.65,0.40,0.18][age] * fade
-		traces.append({"start":grip.lerp(points[0],0.90),"control":points[1],"control2":points[2],"tip":points[3],
-			"opacity":opacity,"width":7.0 + float(index % 2) * 1.5,
-			"from":tail,"to":head})
+	var fade := maxf(0, 1.0 - _attack_tick() / 5.0) if recovering else 1.0
+	if sprite.frame < first or sprite.frame >= frame_anchors.size() or fade <= 0: return traces
+	var body := fighter._stats().standing_body
+	var tick := fighter.active_attack.active_ticks if recovering else _attack_tick() + 1
+	var foot := Vector2(0, fighter.ground_contact_offset_y())
+	var direction := Vector2(-1 if sprite.flip_h else 1, 1)
+	for age in range(sweep_history.size() + 1):
+		var frame: int = sprite.frame if age == 0 else sweep_history[age - 1]
+		if frame >= frame_anchors.size(): continue
+		var row: Dictionary = frame_anchors[frame]
+		if not _valid_pixel_point(row.get("scarf_hand")): continue
+		var hand := _pixel_point(row.scarf_hand)
+		var grip := _anchor(hand)
+		if _valid_pixel_point(row.get("body_root")):
+			grip = foot + (hand - _pixel_point(row.body_root)) * sprite.scale * direction
+		var sample_tick := tick - age
+		var tip := grip.lerp(foot + Sweep.tip(body, sample_tick) * direction, fade)
+		# Lead the free end with the middle of the cloth. The centred
+		# difference goes to zero at each reversal and mirrors with the pose.
+		var travel := Sweep.tip(body, sample_tick + 1) - Sweep.tip(body, sample_tick - 1)
+		var bend := (travel * direction * 0.58).limit_length(grip.distance_to(tip) * 0.78)
+		var control := grip.lerp(tip, 0.45) + bend
+		traces.append({"start":grip,"control":control,"tip":tip,"width":9.0 - age * 2.0,
+			"opacity":[0.65,0.32,0.16][age] * fade,"frame":frame})
 	return traces
 
-func _scarf_afterimage(trace: Dictionary) -> void:
-	# An indexed strip also renders tight bends without asking the polygon
-	# triangulator to infer a self-crossing soft outline.
-	for halo: int in 3:
-		var mesh := afterimage_mesh(trace, halo)
-		_meshes.append(mesh)
-		draw_mesh(mesh, null)
 
-static func afterimage_mesh(trace: Dictionary, halo: int) -> ArrayMesh:
+func _draw_arm_echo(trace: Dictionary) -> void:
+	# Sample the real preceding glove and forearm. Crop tightly towards the
+	# collar so eyes and face never become a second character silhouette.
+	var index := int(trace.frame)
+	var row: Dictionary = frame_anchors[index]
+	if not _valid_pixel_point(row.get("scarf_root")): return
+	var hand := _pixel_point(row.scarf_hand)
+	var inward := (_pixel_point(row.scarf_root) - hand).limit_length(10)
+	var patch := Rect2(hand, Vector2.ZERO).expand(hand + inward).grow(4).intersection(Rect2(0,0,128,128))
+	var texture := sprite.sprite_frames.get_frame_texture(sprite.animation, index)
+	if texture == null or not patch.has_area(): return
+	var scale_xy := sprite.scale * Vector2(-1 if sprite.flip_h else 1, 1)
+	var origin := sprite.position
+	if _valid_pixel_point(row.get("body_root")):
+		origin = Vector2(0, fighter.ground_contact_offset_y()) - (_pixel_point(row.body_root) - Vector2(64,64)) * scale_xy
+	draw_set_transform(origin, 0.0, scale_xy)
+	draw_texture_rect_region(texture, Rect2(patch.position - Vector2(64,64), patch.size), patch, Color(0.80,0.89,1.0,trace.opacity))
+	draw_set_transform(Vector2.ZERO)
+
+
+# A translucent cross-section gives each streak a soft blue wake and a thin
+# icy highlight. Both edges fade to transparent without a cloth texture.
+const TRAIL_OFFSETS := [-1.0, -0.60, -0.28, -0.08, 0.08, 0.32, 0.52, 0.62, 1.0]
+const TRAIL_COLORS := [
+	Color(0.16, 0.26, 0.96, 0), Color(0.10, 0.24, 1.0, 0.18),
+	Color(0.04, 0.20, 0.96, 0.72), Color(0.08, 0.34, 1.0, 0.92),
+	Color(0.35, 0.75, 1.0, 0.93), Color(0.15, 0.40, 1.0, 0.63),
+	Color(0.10, 0.24, 0.98, 0.28), Color(0.25, 0.56, 1.0, 0.18),
+	Color(0.24, 0.45, 1.0, 0)
+]
+
+
+const STREAK_POINTS := 25
+# Each stroke has a start, outside turn, end, tick offset and width scale.
+# Coordinates are fractions of horizontal reach and standing height.
+const SCARF_ARCS := [
+	[Vector2(0.08, 1.24), Vector2(0.80, 1.39), Vector2(0.56, 1.16), 2, 0.78],
+	[Vector2(-0.10, 1.23), Vector2(-0.60, 1.32), Vector2(-0.01, 1.05), 8, 0.74],
+	[Vector2(-0.22, 1.05), Vector2(-0.79, 1.22), Vector2(-0.26, 0.79), 5, 0.88],
+	[Vector2(-0.34, 0.95), Vector2(0.91, 1.09), Vector2(-0.16, 0.79), 0, 1.0],
+	[Vector2(-0.10, 0.78), Vector2(-0.88, 0.79), Vector2(-0.54, 0.60), 10, 0.80],
+	[Vector2(0.33, 0.73), Vector2(0.91, 0.75), Vector2(0.73, 0.64), 7, 0.55],
+	[Vector2(-0.03, 0.69), Vector2(-0.83, 0.52), Vector2(-0.12, 0.43), 3, 0.94],
+	[Vector2(0.10, 0.55), Vector2(0.83, 0.63), Vector2(0.18, 0.32), 9, 0.98],
+	[Vector2(-0.51, 0.36), Vector2(-1.0, 0.46), Vector2(-0.32, 0.26), 6, 0.72],
+	[Vector2(0.39, 0.44), Vector2(1.00, 0.39), Vector2(0.71, 0.25), 1, 0.83],
+	[Vector2(-0.39, 0.31), Vector2(-0.87, 0.20), Vector2(-0.04, 0.17), 11, 0.68],
+	[Vector2(-0.12, 0.19), Vector2(0.39, 0.32), Vector2(0.12, 0.23), 4, 0.57],
+]
+
+
+static func scarf_arc(body: Vector2, tick: int, facing: int, arc: Array) -> Dictionary:
+	var period := 2 * Sweep.PULSE_TICKS
+	var age := float(posmod(tick - int(arc[3]), period)) / period
+	var scale_xy := Vector2(facing * body.x * Sweep.HALF_WIDTH_IN_BODIES, -body.y)
+	var start: Vector2 = arc[0] * scale_xy
+	var turn: Vector2 = arc[1] * scale_xy
+	var end: Vector2 = arc[2] * scale_xy
+	# A stroke expands away from the hand, then drifts upward as it fades.
+	var drift := age - 0.4
+	var curl := Vector2(0, signf(end.y - start.y) * body.y * 0.14)
+	var incoming := start.lerp(turn, 0.38) - curl * 0.72
+	var outgoing := turn.lerp(end, 0.63) + curl * 0.56
+	var begin := smoothstep(0.46, 1.0, age) * 0.86
+	var finish := lerpf(0.08, 1.0, smoothstep(0.0, 0.43, age))
+	var path := PackedVector2Array()
+	for i in STREAK_POINTS:
+		var t := lerpf(begin, finish, float(i) / (STREAK_POINTS - 1))
+		var point: Vector2
+		if t < 0.55:
+			point = start.bezier_interpolate(incoming, turn - curl, turn, t / 0.55)
+		else:
+			point = turn.bezier_interpolate(turn + curl, outgoing, end, (t - 0.55) / 0.45)
+		point.x *= 1.0 - 0.80 * drift * drift
+		point.y -= body.y * 0.15 * drift
+		point.y += 0.08 * drift * (point.x - turn.x) * facing
+		path.append(point)
+	var opacity := smoothstep(0.0, 0.25, age) * (1.0 - smoothstep(0.52, 1.0, age))
+	return {"path": path, "opacity": opacity, "width": 7.0 * float(arc[4])}
+
+
+func _draw_scarf_vortex() -> void:
+	var traces := scarf_afterimages()
+	if traces.is_empty(): return
+	var recovering := fighter.state == FighterController.State.ATTACK_RECOVERY
+	var tick := _attack_tick() + 1
+	var fade := minf(1.0, tick / 4.0)
+	if recovering:
+		tick = fighter.active_attack.active_ticks + _attack_tick()
+		fade = 1.0 - _attack_tick() / 5.0
+	var foot := Vector2(0, fighter.ground_contact_offset_y())
+	var facing := -1 if sprite.flip_h else 1
+	var body := fighter._stats().standing_body
+	# Batch the lingering arcs and the hand trails into one draw.
 	var vertices := PackedVector2Array()
 	var colors := PackedColorArray()
-	var indices := PackedInt32Array()
-	for index: int in 25:
-		var u := float(index) / 24.0
-		var t := lerpf(float(trace.from), float(trace.to), u)
-		var control2: Vector2 = trace.get("control2", trace.control.lerp(trace.tip, 0.65))
-		var center: Vector2 = trace.start.bezier_interpolate(trace.control, control2, trace.tip, t)
-		var before: Vector2 = trace.start.bezier_interpolate(trace.control, control2, trace.tip, maxf(t - 0.005,0.0))
-		var after: Vector2 = trace.start.bezier_interpolate(trace.control, control2, trace.tip, minf(t + 0.005,1.0))
-		var normal := (after-before).normalized().orthogonal()
-		var taper := pow(maxf(0.0, sin(u * PI)), 0.8)
-		var width: float = float(trace.width) * [1.8,0.8,0.22][halo] * taper
-		vertices.append(center + normal * width)
-		vertices.append(center - normal * width)
-		var color := Color(0.10,0.26,0.95) if halo < 2 else Color(0.52,0.73,1.0)
-		color.a = float(trace.opacity) * [0.25,0.90,0.52][halo] * taper
-		colors.append(color)
-		colors.append(color)
-		if index > 0:
-			var v := index * 2
-			indices.append_array(PackedInt32Array([v-2,v,v+1,v-2,v+1,v-1]))
+	for arc: Array in SCARF_ARCS:
+		var echo := scarf_arc(body, tick, facing, arc)
+		if echo.opacity <= 0.0: continue
+		_append_streak(vertices, colors, echo.path, echo.width, echo.opacity * fade, foot)
+	var drawn_frame := sprite.frame
+	for trace: Dictionary in traces:
+		if trace.frame != drawn_frame:
+			_draw_arm_echo(trace)
+			drawn_frame = trace.frame
+		var path := PackedVector2Array()
+		var control2: Vector2 = trace.control.lerp(trace.tip, 0.65)
+		for index in STREAK_POINTS:
+			var progress := float(index) / (STREAK_POINTS - 1)
+			path.append(trace.start.bezier_interpolate(trace.control, control2, trace.tip, progress))
+		_append_streak(vertices, colors, path, trace.width, trace.opacity * 0.58, Vector2.ZERO)
+	_draw_streaks(vertices, colors)
+
+
+func _streak_triangles(count: int) -> PackedInt32Array:
+	# Extend the cached index buffer only when a longer batch first appears.
+	var stride := TRAIL_OFFSETS.size()
+	var strip_size := STREAK_POINTS * stride
+	var indices_per_strip := (STREAK_POINTS - 1) * (stride - 1) * 6
+	for base in range(_indexed_vertices, count, strip_size):
+		for row in range(1, STREAK_POINTS):
+			for column in range(1, stride):
+				var v := base + row * stride + column
+				_streak_indices.append_array(PackedInt32Array([v - stride - 1, v - stride, v, v - stride - 1, v, v - 1]))
+	_indexed_vertices = maxi(count, _indexed_vertices)
+	if count == _indexed_vertices: return _streak_indices
+	return _streak_indices.slice(0, roundi(float(count) / strip_size) * indices_per_strip)
+
+
+static func _append_streak(vertices: PackedVector2Array, colors: PackedColorArray, path: PackedVector2Array, width: float, opacity: float, origin: Vector2) -> void:
+	var last := path.size() - 1
+	for index in path.size():
+		var t := float(index) / last
+		var tangent := path[mini(index + 1, last)] - path[maxi(index - 1, 0)]
+		var normal := tangent.normalized().orthogonal()
+		var taper := sqrt(maxf(0.0, sin(t * PI)))
+		for column in TRAIL_OFFSETS.size():
+			var offset: float = TRAIL_OFFSETS[column] * width * taper
+			vertices.append(origin + path[index] + normal * offset)
+			var color: Color = TRAIL_COLORS[column]
+			color.a *= opacity * taper
+			colors.append(color)
+
+
+func _draw_streaks(vertices: PackedVector2Array, colors: PackedColorArray) -> void:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_COLOR] = colors
-	arrays[Mesh.ARRAY_INDEX] = indices
+	arrays[Mesh.ARRAY_INDEX] = _streak_triangles(vertices.size())
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
+	_meshes.append(mesh)
+	draw_mesh(mesh, null)
+
 
 func has_authored_claws() -> bool:
 	for row: Variant in frame_anchors:
@@ -308,6 +372,9 @@ func _draw() -> void:
 	var id := String(fighter.runtime_profile.character_id)
 	var progress := envelope.x
 	if id == "ja-hyun":
+		if attack.uses_overhead_sweep:
+			_draw_scarf_vortex()
+			return
 		if _scarf == null: _scarf = get_node("/root/ForestArenaResources").load_texture(SCARF_TEXTURE_ID)
 		var anchors := current_frame_anchors()
 		if anchors.is_empty(): return
@@ -318,26 +385,7 @@ func _draw() -> void:
 			_cloth_clock_ticks = float(path.clock_ticks)
 			_cloth(path.start, path.control, path.tip, path.opacity, path.width, path.wave_strength, true)
 			return
-		if attack.action_id == &"attack_special":
-			# Extend the two worn tails along their current painted pose, rather than
-			# adding independent ribbons. Preparation uses the original cloth alone.
-			if preparing or not anchors.has("scarf_root") or not anchors.has("scarf_tips"): return
-			if anchors.has("scarf_hand"):
-				for trace: Dictionary in scarf_afterimages():
-					_scarf_afterimage(trace)
-				return
-			root_point = _anchor(_pixel_point(anchors.scarf_root))
-			for tail: int in 2:
-				if anchors.scarf_tips[tail] == null: continue
-				var painted_tip := _anchor(_pixel_point(anchors.scarf_tips[tail]))
-				var direction := painted_tip-root_point
-				var up_pose := sprite.frame in [3,8,9,12] if frame_anchors.is_empty() else direction.y < -absf(direction.x) * 0.6
-				var side := -1.0 if direction.x < 0 else 1.0
-				var offset := Vector2(side * (115.0 if up_pose else 226.0), -235.0 if up_pose else -12.0)
-				var reach := 0.35 + 0.65*envelope.y if recovering else 1.0
-				var control := root_point + direction * 2.0
-				_cloth(root_point,control,root_point+offset*reach,envelope.y,0.9 if tail == 0 else 0.75)
-		elif attack.action_id == &"attack_heavy" and attack.activation_context == AttackData.ActivationContext.AIR:
+		if attack.action_id == &"attack_heavy" and attack.activation_context == AttackData.ActivationContext.AIR:
 			if preparing or not anchors.has("scarf_hand"): return
 			# The one tail held by the attacking hand continues the drawn downward
 			# sweep. Its other worn tail remains the original character artwork.
@@ -362,7 +410,7 @@ func _draw() -> void:
 		elif not preparing and (attack.activation_context == AttackData.ActivationContext.AIR or (attack.action_id == &"attack_special" and fighter.attack_strike_ready)):
 			var strike_progress := progress
 			if attack.action_id == &"attack_special":
-				strike_progress = clampf(float(fighter.attack_phase_tick - (attack.active_ticks - 4)) / 3.0,0.0,1.0) if not recovering else 1.0
+				strike_progress = clampf(float(_attack_tick() - (attack.active_ticks - 4)) / 3.0,0.0,1.0) if not recovering else 1.0
 			_slash(Vector2(38*sign_x,-48), strike_progress, envelope.y)
 
 static func cloth_center(start: Vector2, control: Vector2, tip: Vector2, t: float, wave_axis: Vector2, phase: float, wave_strength: float) -> Vector2:
@@ -378,7 +426,7 @@ func continuous_scarf_path(anchors: Dictionary) -> Dictionary:
 	var phase := [FighterController.State.ATTACK_STARTUP, FighterController.State.ATTACK_ACTIVE, FighterController.State.ATTACK_RECOVERY].find(fighter.state)
 	var key := "scarf_hand" if attack.visual_state_id == &"attack_air_heavy" else "scarf_root"
 	if not _valid_pixel_point(anchors.get(key)): return {}
-	var relative := ScarfPaths.sample(attack.visual_state_id, phase, float(fighter.attack_phase_tick),
+	var relative := ScarfPaths.sample(attack.visual_state_id, phase, float(_attack_tick()),
 		Vector3(attack.startup_ticks, attack.active_ticks, attack.recovery_ticks),
 		attack.hitbox_offset.x + attack.hitbox_size.x * 0.40, sprite.flip_h)
 	if relative.is_empty(): return {}
@@ -392,7 +440,7 @@ func _cloth(start: Vector2, control: Vector2, tip: Vector2, opacity: float, widt
 	if _scarf == null: return
 	var texture_size := _scarf.get_size()
 	var wave_axis := (tip-start).normalized().orthogonal() * float(fighter.facing)
-	var cloth_tick := _cloth_clock_ticks if _cloth_clock_ticks >= 0.0 else float(fighter.attack_phase_tick)
+	var cloth_tick := _cloth_clock_ticks if _cloth_clock_ticks >= 0.0 else float(_attack_tick())
 	var wave_phase := cloth_tick * 0.45
 	var vertices := PackedVector2Array()
 	var uvs := PackedVector2Array()

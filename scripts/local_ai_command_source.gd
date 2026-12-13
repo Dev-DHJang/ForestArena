@@ -83,6 +83,9 @@ func commands_for_tick(tick: int, match_snapshot: Dictionary) -> Array[CombatInt
 	var target: Vector2 = position if opponent.is_empty() else opponent.position
 	var velocity: Vector2 = actor.velocity
 	var delta := target - position
+	# Navigate between floors only for a target actually standing on one.
+	# Chasing each other’s airborne height can make two bots jump and drop forever.
+	var target_grounded := bool(opponent.get("on_floor", true))
 	if context == CombatIntent.Context.GROUND:
 		_climb_surface = null
 	var floor := stage_data.main_floor()
@@ -112,7 +115,7 @@ func commands_for_tick(tick: int, match_snapshot: Dictionary) -> Array[CombatInt
 		direction = CombatIntent.Direction.NEUTRAL if absf(landing_x - position.x) < 20.0 else (CombatIntent.Direction.RIGHT if landing_x > position.x else CombatIntent.Direction.LEFT)
 		if velocity.y > -160.0 and position.y + 14.0 > _climb_surface.rect.position.y and int(actor.get("air_jumps", 0)) > 0:
 			action = &"jump"
-	elif delta.y < -50.0 and context == CombatIntent.Context.GROUND:
+	elif target_grounded and delta.y < -50.0 and context == CombatIntent.Context.GROUND:
 		# Pick the lowest useful platform above the actor, then approach its nearest edge.
 		var climb := _next_climb_surface(position, target)
 		_climb_surface = climb
@@ -123,10 +126,10 @@ func commands_for_tick(tick: int, match_snapshot: Dictionary) -> Array[CombatInt
 				direction = toward
 			if _should_jump_toward_surface(position, climb):
 				action = &"jump"
-	elif delta.y < -35.0 and context == CombatIntent.Context.AIR and velocity.y > -160.0 and int(actor.get("air_jumps", 0)) > 0:
+	elif target_grounded and delta.y < -35.0 and context == CombatIntent.Context.AIR and velocity.y > -160.0 and int(actor.get("air_jumps", 0)) > 0:
 		# The upper floor is higher than a single jump for some profiles.
 		action = &"jump"
-	elif delta.y > 85.0 and context == CombatIntent.Context.GROUND and position.y < 450.0:
+	elif target_grounded and delta.y > 85.0 and context == CombatIntent.Context.GROUND and position.y < 450.0:
 		direction = CombatIntent.Direction.DOWN
 		action_direction = CombatIntent.Direction.DOWN
 		action = &"jump"
@@ -164,11 +167,13 @@ func commands_for_tick(tick: int, match_snapshot: Dictionary) -> Array[CombatInt
 		var can_attack: bool = close and (_tactic == Tactic.APPROACH or (_tactic == Tactic.KEEP_DISTANCE and direction != away) or counter)
 		if can_attack and action.is_empty():
 			direction = toward
+			var special_ready := int(actor.get("special_cooldown_ticks", 0)) == 0
+			if use_simplified: special_ready = int(actor.get("special_gauge", 0)) >= RuntimeCombatState.SPECIAL_COST
 			var choice := _rng.randi_range(0, 11)
 			if not use_simplified and float(actor.get("ultimate_gauge", 0.0)) >= float(match_snapshot.get("ultimate_gauge_max", 100.0)) and not actor.get("ultimate_used_this_stock", false):
 				action = &"ultimate"
 				action_direction = CombatIntent.Direction.NEUTRAL
-			elif choice == 8 and int(actor.get("special_cooldown_ticks", 0)) == 0 and (not use_simplified or context == CombatIntent.Context.GROUND):
+			elif choice == 8 and special_ready and (not use_simplified or context == CombatIntent.Context.GROUND):
 				action = &"attack_special"
 			elif choice == 9 and _heavy_release_tick < 0:
 				action = &"attack_heavy"
@@ -193,7 +198,7 @@ func commands_for_tick(tick: int, match_snapshot: Dictionary) -> Array[CombatInt
 	# Keep the stage-recovery and platform actions above higher priority.
 	var equipment_reach := float(actor.get("equipment_reach", 0.0))
 	var safely_inside_floor := position.x >= ground_left + 80.0 and position.x <= ground_right - 80.0
-	if not String(actor.get("equipment_ability_id", "")).is_empty() and int(actor.get("equipment_cooldown_ticks", 0)) == 0 and String(actor.get("state", "")) in ["IDLE", "RUN", "JUMP", "FALL"] and int(actor.get("air_lock", 0)) == 0 and safely_inside_floor and not opponent.is_empty() and absf(delta.y) <= 32.0 and absf(delta.x) >= 60.0 and absf(delta.x) <= equipment_reach and action in [&"", &"attack_light", &"attack_heavy"] and _rng.randi_range(0, 3) == 0:
+	if not String(actor.get("equipment_ability_id", "")).is_empty() and int(actor.get("equipment_charge_cost", 0)) > 0 and int(actor.get("equipment_gauge", 0)) >= int(actor.equipment_charge_cost) and String(actor.get("state", "")) in ["IDLE", "RUN", "JUMP", "FALL"] and int(actor.get("air_lock", 0)) == 0 and safely_inside_floor and not opponent.is_empty() and absf(delta.y) <= 32.0 and absf(delta.x) >= 60.0 and absf(delta.x) <= equipment_reach and action in [&"", &"attack_light", &"attack_heavy"] and _rng.randi_range(0, 3) == 0:
 		action = &"use_equipment"
 		action_direction = toward
 		direction = toward

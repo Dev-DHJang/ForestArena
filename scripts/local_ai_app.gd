@@ -352,12 +352,12 @@ func _show_menu09_lan_code(host: bool) -> void:
 	ui.heading("방 만들기" if host else "초대 코드로 입장", "같은 Wi-Fi에서 이용하는 LAN 1:1 대전", _show_lan_menu)
 	body = ui.form_column()
 	_label("Mac 호스트 연결 코드" if host else "방장이 전달한 한 줄 초대 코드", 21)
-	var hint := "FAH5로 시작하는 전체 코드" if host else "FA5로 시작하는 전체 코드"
+	var hint := "FAH6로 시작하는 전체 코드" if host else "FA6로 시작하는 전체 코드"
 	var input := _line_input(hint, lan_host_code if host else lan_invite_code, func(value: String) -> void:
 		if host: lan_host_code = value
 		else: lan_invite_code = value)
 	input.custom_minimum_size = Vector2(0, 72)
-	input.set_meta("qa_id", screen + "/input/" + ("FAH5|http://192.168.x.x:3001|ws://192.168.x.x:7778|5" if host else "FA5|http://192.168.x.x:3001|ws://192.168.x.x:7778|ABCDEFGH|5"))
+	input.set_meta("qa_id", screen + "/input/" + ("FAH6|http://192.168.x.x:3001|ws://192.168.x.x:7778|6" if host else "FA6|http://192.168.x.x:3001|ws://192.168.x.x:7778|ABCDEFGH|6"))
 	if not notice.is_empty(): _label(notice, 17)
 	_lan_loadout_controls(_show_lan_host if host else _show_lan_join)
 	if db_mode and not db_client.pending.is_empty(): _button("DB 저장 재시도", _retry_db)

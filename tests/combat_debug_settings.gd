@@ -103,7 +103,7 @@ func run() -> void:
 	fighter.active_attack = fighter.runtime_profile.move_set.attacks()[-1]
 	fighter.attack_phase_tick = 5
 	var geometry: Dictionary = fighter.get_debug_geometry()
-	check(geometry.hitboxes.size() == 3, "Ja-Hyun pulse exposes every active attack area")
+	check(geometry.hitboxes.size() == preload("res://scripts/scarf_sweep_geometry.gd").BANDS, "Ja-Hyun pulse exposes every active attack area")
 	var before: Dictionary = controller.snapshot().duplicate(true)
 	var sampled: Array[Dictionary] = overlay.sample_geometry()
 	check(sampled[0].geometry == geometry, "overlay consumes exact combat rectangles")
