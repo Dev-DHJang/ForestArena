@@ -955,6 +955,8 @@ func _settings() -> void:
 			_toggle("미니맵 이름 표시", "show_names", bool(draft.show_names), body)
 		"debug":
 			_label("디버깅 · 임시 기능", body, 28)
+			if app.has_method("can_open_combat_lab") and app.can_open_combat_lab():
+				_button("전투 실험장", "combat_lab", {}, body)
 			_toggle("타격·피격 범위 표시", "show_combat_ranges", bool(draft.show_combat_ranges), body)
 			_label("빨강: 타격 범위 · 파랑: 피격 범위\n현재 실행 중에만 유지하며, 앱을 다시 실행하면 꺼집니다.", body, 22, STYLE.MUTED)
 		"controls":

@@ -36,6 +36,7 @@ var match_scene: Node2D
 var match_controller: MatchController
 ## Temporary device-local visualization; deliberately never written to a profile.
 var debug_hitboxes_enabled := false
+var combat_lab: Node2D
 var screen := ""
 var message := ""
 var last_back_request_msec := -BACK_REQUEST_DEBOUNCE_MSEC
@@ -876,6 +877,24 @@ func join_menu_invite(code: String) -> bool:
 	_demo_login.call_deferred("join")
 	return true
 
+func can_open_combat_lab() -> bool:
+	return OS.is_debug_build() and not demo_mode and not is_instance_valid(match_controller) and not is_instance_valid(combat_lab) and menu_router.state.get("entry_context", "lobby") == "lobby"
+
+func open_combat_lab() -> void:
+	if not can_open_combat_lab() or menu_router.state.get("category") != "debug": return
+	combat_lab = load("res://scenes/combat_lab.tscn").instantiate()
+	combat_lab.embedded = true
+	combat_lab.settings = store.data.accessibility.duplicate(true)
+	combat_lab.controls = menu_store.controls.duplicate(true)
+	combat_lab.closed.connect(func() -> void:
+		combat_lab = null
+		layer.visible = true
+		screen = "accessibility")
+	screen = "combat_lab"
+	layer.visible = false
+	add_child(combat_lab)
+	combat_lab.get_node("Ranges").set_enabled(debug_hitboxes_enabled)
+
 func set_debug_hitboxes_enabled(enabled: bool) -> void:
 	debug_hitboxes_enabled = enabled
 	if is_instance_valid(match_scene): match_scene.set_combat_debug_enabled(enabled)
@@ -1330,6 +1349,9 @@ func handle_back_request(request_msec: int = -1) -> void:
 	if now_msec >= last_back_request_msec and now_msec - last_back_request_msec < BACK_REQUEST_DEBOUNCE_MSEC:
 		return
 	last_back_request_msec = now_msec
+	if is_instance_valid(combat_lab):
+		combat_lab.back()
+		return
 	if menu_router != null and is_instance_valid(menu_router.view) and menu_router.view == page:
 		if menu_router.handle_back(): return
 	if menu09_match_view != null and menu09_match_view.close_overlay(): return

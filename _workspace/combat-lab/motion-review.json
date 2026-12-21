@@ -1,0 +1,225 @@
+{
+  "scope": "개발용 절차적 관절 인형. 등록용 SpriteFrames 검토 양식과 별개다.",
+  "reviewer": "lab_review",
+  "reference": "00_request.md, 01_contract.md, docs/gameplay/combat-lab.md",
+  "candidate_sha256": {
+    "scripts/combat_lab/lab.gd": "845bd9327ede1f00df313994c17969090cde6b1745065b635f6befff39b6a983",
+    "scripts/combat_lab/lab_effects.gd": "910ad9bba34a0a8b4c06281c5395805bdc4b60a69a2093d22fe85fb11d9b9ee0",
+    "scripts/combat_lab/lab_fighter.gd": "f7dee7d5ea3fa2ee89dfcdb6fb5602cf8d6cd3870047a41ba6f0a34550d3a194",
+    "scripts/combat_lab/lab_match.gd": "67de2f22f0173f908e6302595207b9fdab027422a5e5e2aa0d5e261eae687032",
+    "scripts/combat_lab/lab_moves.gd": "36631cbe10b734ac453d97f3769cc044d92773c71532c9fad667fefb91ecc36b",
+    "scripts/combat_lab/lab_panel.gd": "c74d59ee210e26a059d3a4933f528af42b2a4d534b44f019c839141dde9e951f",
+    "scripts/combat_lab/puppet_pose.gd": "507c2ac3b6e3cd8146644c6c278ec0f723697c42c02a187a540ea171890a81c2",
+    "scripts/combat_lab/wooden_dummy.gd": "a95a005db2d86eb8cf075165c15de0b0e734c9254dd74c8397a93e9f121d3f02",
+    "scenes/combat_lab.tscn": "1c8c2a0ce70690f0084a2bcea47548632c77b77e2a7a6ab61a8cf6a21fe93109",
+    "tests/combat_lab_visual.gd": "a6388504fd63d1bd744fd62f4a9cd40abe6f1e88ed9fc951db6e29fa9f39a2f8",
+    "scripts/match_controller.gd": "c8ada7a0f96b7472d86d8e93559eae84d71790021e0b3bf12fbf52fb2ff9ae78",
+    "assets/combat/two_fighter_combat_rules.tres": "c23aefbd290f67d6e12454ee8ac7f9607f1ab824c862d3dda5ef2955aaea1e42"
+  },
+  "local_media_sha256": {
+    "build/combat-lab/preview.mp4": "5aa47f6bdcdf21f4db08d0d87df10b28fc5d6b8798ce376f4cfd6bed894e1f9f",
+    "build/combat-lab/slow.mp4": "f91ade46ee08ed7e8f496e2a5a046f484584e5f29c11b955c03bcce48c169ee6"
+  },
+  "evidence": "03_qa_r02.md. 60fps 실시간 영상 기준 약 2초 단위. ¼ 속도 영상은 구간별 표본 확인.",
+  "motions": [
+    {
+      "clip": 1,
+      "seconds": [
+        0,
+        2
+      ],
+      "action": "01B 기본",
+      "expected": "양손 교대와 마지막 띄우기",
+      "observation": "동일한 특수 입력으로 5번 맞고 총 피해 14, 기본 타격음이 반복된다.",
+      "result": "pass"
+    },
+    {
+      "clip": 2,
+      "seconds": [
+        2,
+        4
+      ],
+      "action": "01B 개선",
+      "expected": "양손 교대와 마지막 띄우기",
+      "observation": "작은 네 타 뒤 마지막에 궤적이 올라가고 마무리음이 커진다.",
+      "result": "pass"
+    },
+    {
+      "clip": 3,
+      "seconds": [
+        4,
+        6
+      ],
+      "action": "02A",
+      "expected": "무게를 실은 타격",
+      "observation": "양팔을 준비한 뒤 상체를 낮추고 내려쳐 상대가 넘어진다.",
+      "result": "pass"
+    },
+    {
+      "clip": 4,
+      "seconds": [
+        6,
+        8
+      ],
+      "action": "03A",
+      "expected": "위로 올려치기",
+      "observation": "주먹이 올라가고 상대가 상승한 뒤 하강한다.",
+      "result": "pass"
+    },
+    {
+      "clip": 5,
+      "seconds": [
+        8,
+        10
+      ],
+      "action": "04B",
+      "expected": "교차 타격",
+      "observation": "상대를 가로지르면서 공격자와 상대의 좌우 순서가 바뀐다.",
+      "result": "pass"
+    },
+    {
+      "clip": 6,
+      "seconds": [
+        10,
+        12
+      ],
+      "action": "05A",
+      "expected": "당기기",
+      "observation": "긴 선이 상대까지 뻗고 상대와의 거리가 좁혀진다.",
+      "result": "pass"
+    },
+    {
+      "clip": 7,
+      "seconds": [
+        12,
+        14
+      ],
+      "action": "06B",
+      "expected": "왕복 투사체",
+      "observation": "고리가 돌아오며 두 번째 피해가 들어간다.",
+      "result": "pass"
+    },
+    {
+      "clip": 8,
+      "seconds": [
+        14,
+        16
+      ],
+      "action": "07B",
+      "expected": "양쪽으로 회전",
+      "observation": "회전하며 앞뒤가 교대하고 세 번의 타격으로 밀어낸다.",
+      "result": "pass"
+    },
+    {
+      "clip": 9,
+      "seconds": [
+        16,
+        18
+      ],
+      "action": "08B",
+      "expected": "연속 설치",
+      "observation": "표식이 시차를 두고 솟으며 공중으로 뜬 상대와 발이 동시에 보인다.",
+      "result": "pass"
+    },
+    {
+      "clip": 10,
+      "seconds": [
+        18,
+        20
+      ],
+      "action": "09B",
+      "expected": "두 물체의 추적",
+      "observation": "높이가 다른 두 물체가 상대를 향해 움직인다.",
+      "result": "pass"
+    },
+    {
+      "clip": 11,
+      "seconds": [
+        20,
+        22
+      ],
+      "action": "10A",
+      "expected": "방어 후 되치기",
+      "observation": "방어 자세 뒤 원래 공격한 쪽의 몸에서 섬광이 보인다.",
+      "result": "pass"
+    },
+    {
+      "clip": 12,
+      "seconds": [
+        22,
+        24
+      ],
+      "action": "11A",
+      "expected": "회복",
+      "observation": "두 장갑 사이에 십자가가 보이고 체력이 24 오른다.",
+      "result": "pass"
+    },
+    {
+      "clip": 13,
+      "seconds": [
+        24,
+        26
+      ],
+      "action": "12B",
+      "expected": "특수 봉쇄",
+      "observation": "상대 머리 위 봉쇄 표시와 남은 시간이 보인다.",
+      "result": "pass"
+    },
+    {
+      "clip": 14,
+      "seconds": [
+        26,
+        28
+      ],
+      "action": "약 연계",
+      "expected": "세 동작 연결",
+      "observation": "양팔과 마지막 발 동작의 순서가 다르다.",
+      "result": "pass"
+    },
+    {
+      "clip": 15,
+      "seconds": [
+        28,
+        30
+      ],
+      "action": "강",
+      "expected": "무거운 주먹",
+      "observation": "두 손을 모아 뻗고 준비 자세로 돌아간다.",
+      "result": "pass"
+    },
+    {
+      "clip": 16,
+      "seconds": [
+        30,
+        32
+      ],
+      "action": "공중 약",
+      "expected": "위쪽 주먹",
+      "observation": "뜬 상태에서 위쪽으로 주먹을 뻗는다.",
+      "result": "pass"
+    },
+    {
+      "clip": 17,
+      "seconds": [
+        32,
+        34
+      ],
+      "action": "공중 강",
+      "expected": "아래쪽 강타",
+      "observation": "상체와 양손이 아래로 향한다.",
+      "result": "pass"
+    },
+    {
+      "clip": 18,
+      "seconds": [
+        34,
+        36
+      ],
+      "action": "피격",
+      "expected": "밀려나는 반응",
+      "observation": "눈이 놀란 모양으로 변하고 상체가 뒤로 젖혀진다.",
+      "result": "pass"
+    }
+  ],
+  "production_approval": false
+}

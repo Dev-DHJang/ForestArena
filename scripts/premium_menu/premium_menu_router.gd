@@ -152,6 +152,7 @@ func _on_action(action_id: String, payload: Dictionary = {}) -> void:
 		"nickname": await _nickname(String(payload.value))
 		"retry_db": app._retry_db()
 		"retry_local": _retry_local()
+		"combat_lab": app.open_combat_lab()
 		"practice":
 			if await _select(String(state.selected_id), false):
 				state = {}

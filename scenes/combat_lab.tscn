@@ -1,0 +1,68 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/combat_lab/lab.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/arena_visual.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/stage_controller.gd" id="3"]
+[ext_resource type="Resource" path="res://assets/combat/stages/forest_ledge_stage.tres" id="4"]
+[ext_resource type="Script" path="res://scripts/touch_command_source.gd" id="5"]
+[ext_resource type="Script" path="res://scripts/combat_lab/lab_panel.gd" id="6"]
+[ext_resource type="Script" path="res://scripts/combat_lab/lab_effects.gd" id="7"]
+[ext_resource type="Script" path="res://scripts/combat_debug_overlay.gd" id="8"]
+
+[node name="CombatLab" type="Node2D"]
+script = ExtResource("1")
+
+[node name="Arena" type="Node2D" parent="."]
+script = ExtResource("2")
+stage_data = ExtResource("4")
+
+[node name="Background" type="TextureRect" parent="Arena"]
+z_index = -100
+offset_left = -816.0
+offset_top = -528.0
+offset_right = 2096.0
+offset_bottom = 1110.0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Terrain" type="TextureRect" parent="Arena"]
+z_index = -10
+offset_left = -816.0
+offset_top = -528.0
+offset_right = 2096.0
+offset_bottom = 1110.0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 6
+
+[node name="Stage" type="Node2D" parent="."]
+script = ExtResource("3")
+stage_data = ExtResource("4")
+
+[node name="Camera" type="Camera2D" parent="."]
+position = Vector2(640, 490)
+zoom = Vector2(1.5, 1.5)
+
+[node name="Effects" type="Node2D" parent="."]
+z_index = 5
+script = ExtResource("7")
+
+[node name="Ranges" type="Node2D" parent="."]
+script = ExtResource("8")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+layer = 15
+
+[node name="Touch" type="Control" parent="HUD"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("5")
+forestlight_controls = true
+simplified_controls = true
+
+[node name="Panel" type="Control" parent="HUD"]
+mouse_filter = 2
+script = ExtResource("6")

@@ -93,6 +93,8 @@ def suites_for(path):
         return {'ai', 'combat', 'smoke'}
     if path.startswith(('scripts/touch_', 'scripts/ui/touch_')):
         return {'touch', 'app', 'resources', 'smoke'}
+    if path.startswith('scripts/combat_lab/') or path == 'tests/combat_lab_visual.gd':
+        return {'combat', 'presentation', 'battle-ui', 'audio', 'touch', 'resources'}
     if path.startswith('scripts/') and Path(path).name in {
         'fighter_controller.gd', 'match_controller.gd', 'hit_resolver.gd', 'combat_math.gd', 'combo_controller.gd',
         'command_resolver.gd', 'pushbox_resolver.gd', 'combat_intent.gd', 'combat_camera.gd', 'local_ai_command_source.gd',
