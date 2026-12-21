@@ -27,6 +27,7 @@
 | 재화와 구매 가격은 어떻게 제안됐는가? | [재화·가격 제안](product/economy-pricing-v01.md) | [결정 기록 ADR-010](product/decisions.md#adr-010-장신구-획득경제-정책-제안) |
 | 조약돌 요요의 사용과 획득은? | [조약돌 요요](gameplay/pebble-yoyo.md) | 장비 버튼·AI 선택·LAN5 |
 | 장신구의 효과와 제한은 무엇인가? | [장신구 설정](gameplay/accessories-v01.md) | [전투 규칙](gameplay/combat.md) |
+| 목제 인형으로 기술과 타격 연출을 어떻게 비교하는가? | [개발용 전투 실험장](gameplay/combat-lab.md) | [전투 56명 기술 분석](gameplay/combat-lab-survey/README.md) |
 | 현재 자현·나비 기술과 조작은 무엇인가? | [자현·나비 전투 v2](gameplay/two-fighter-combat-v2.md) | [작업 기록](../_workspace/two-fighter-combat-v2/00_request.md) |
 | 이동·공격·승패는 어떻게 동작하는가? | [전투 규칙](gameplay/combat.md) | [캐릭터별 전투 가이드](gameplay/character-combat-guide.md), [공격 데이터 형식](contracts/attack-system-v01.json) |
 | 자현·묘령·나비는 어떻게 싸우는가? | [캐릭터별 전투 가이드](gameplay/character-combat-guide.md) | [전투 규칙](gameplay/combat.md) |

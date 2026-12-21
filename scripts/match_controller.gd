@@ -234,10 +234,11 @@ func _resolve_hits() -> void:
 			if source == target or _are_allies(source, target) or source.active_attack == null or source.state != FighterController.State.ATTACK_ACTIVE: continue
 			if source.active_attack.hit_target_only and source.attack_target_id != target.fighter_id: continue
 			for window: Dictionary in source.attack_hit_windows():
-				var overlaps := false
+				var overlap := Rect2()
 				for box: Rect2 in window.boxes:
-					if box.intersects(target.get_hurtbox_rect()): overlaps = true
-				if not overlaps: continue
+					overlap = box.intersection(target.get_hurtbox_rect())
+					if overlap.has_area(): break
+				if not overlap.has_area(): continue
 				var key := "%s:%d:%s" % [source.fighter_id, source.activation_serial, target.fighter_id]
 				var response: AttackData = window.attack
 				var max_hits := response.max_hits_per_target
@@ -249,7 +250,7 @@ func _resolve_hits() -> void:
 				var last_tick: int = _hit_counts.get("%s:last" % key, -999)
 				if count > 0 and tick - last_tick < response.rehit_interval_ticks: continue
 				if target.state in [FighterController.State.RING_OUT, FighterController.State.DEAD, FighterController.State.MATCH_ENDED, FighterController.State.FALLING_OUT]: continue
-				candidates.append({"source": source, "target": target, "attack": response, "key": key})
+				candidates.append({"source": source, "target": target, "attack": response, "key": key, "overlap": overlap})
 	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return "%s:%s:%s" % [a.source.fighter_id, a.target.fighter_id, a.attack.attack_id] < "%s:%s:%s" % [b.source.fighter_id, b.target.fighter_id, b.attack.attack_id]
 	)
@@ -261,14 +262,22 @@ func _resolve_hits() -> void:
 		context.target_position = target.global_position
 		context.source_facing = hit.source.locked_facing
 		context.source_direction = hit.source.locked_direction
-		var guard_before := target.runtime_state.guard_durability
-		var result := HitResolver.resolve(context, rules)
-		_emit_presentation(&"hit_resolved", {"tick": tick, "attacker_id": hit.source.fighter_id, "defender_id": target.fighter_id, "attack_id": attack.attack_id, "result": HitResult.Type.keys()[result.type], "reaction": result.reaction, "action_id": attack.action_id, "character_id": hit.source.character_data.character_id, "activation_serial": hit.source.activation_serial})
-		if result.type == HitResult.Type.BLOCK and guard_before > 0.0 and target.runtime_state.guard_durability <= 0.0:
-			_emit_presentation(&"guard_break", {"tick": tick, "fighter_id": target.fighter_id})
+		var result := _resolve_contact(context, hit.overlap)
 		if result.landed(): hit.source.register_landed_hit(attack)
 		_hit_counts[hit.key] = int(_hit_counts.get(hit.key, 0)) + 1
 		_hit_counts["%s:last" % hit.key] = tick
+
+
+## A local simulation can observe the exact overlap without adding it to LAN events.
+func _resolve_contact(context: HitContext, _overlap: Rect2) -> HitResult:
+	var target := context.defender
+	var attack := context.attack
+	var guard_before := target.runtime_state.guard_durability
+	var result := HitResolver.resolve(context, rules)
+	_emit_presentation(&"hit_resolved", {"tick": tick, "attacker_id": context.attacker.fighter_id, "defender_id": target.fighter_id, "attack_id": attack.attack_id, "result": HitResult.Type.keys()[result.type], "reaction": result.reaction, "action_id": attack.action_id, "character_id": context.attacker.character_data.character_id, "activation_serial": context.attacker.activation_serial})
+	if result.type == HitResult.Type.BLOCK and guard_before > 0.0 and target.runtime_state.guard_durability <= 0.0:
+		_emit_presentation(&"guard_break", {"tick": tick, "fighter_id": target.fighter_id})
+	return result
 
 
 func _begin_falling_outs() -> void:

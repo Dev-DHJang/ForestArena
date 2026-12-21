@@ -57,6 +57,11 @@ func impact(ticks: int, direction: Vector2, receiving: bool) -> void:
 	_hold = ticks if enhanced else 0
 
 
+func release_pose() -> void:
+	_hold = 0
+	_sample()
+
+
 func advance_visual() -> void:
 	_tick += 1
 	_hit_age += 1
