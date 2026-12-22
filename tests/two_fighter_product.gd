@@ -45,12 +45,12 @@ func run() -> void:
 	root.add_child(touch)
 	await process_frame
 	check(touch.ACTIONS.size() == 5 and not touch.ACTIONS.has(&"evade") and not touch.ACTIONS.has(&"ultimate"), "product has exactly five action buttons")
-	var observation := {"fighters":[{"id":"player", "on_floor":false,"air_light_used":true,"air_heavy_used":false,"air_lock":0,"special_cooldown_ticks":0,"guard_durability":100}]}
+	var observation := {"fighters":[{"id":"player", "on_floor":false,"air_light_used":true,"air_heavy_used":false,"air_lock":0,"special_gauge":20,"guard_durability":100}]}
 	var copied := observation.duplicate(true)
 	touch.update_snapshot(observation)
 	check(touch._is_action_unready(&"attack_light") and not touch._is_action_unready(&"attack_heavy") and touch._is_action_unready(&"attack_special"), "air-use and ground-only cues read independent slots")
 	check(touch._status_labels[&"attack_special"].text == "지상 전용" and observation == copied, "airborne special cue cannot mutate combat")
-	var landed := {"fighters":[{"id":"player", "on_floor":true, "air_lock":0, "landing_down_ticks":18, "special_cooldown_ticks":0}]}
+	var landed := {"fighters":[{"id":"player", "on_floor":true, "air_lock":0, "landing_down_ticks":18, "special_gauge":20}]}
 	var landed_copy := landed.duplicate(true)
 	touch.update_snapshot(landed)
 	for action: StringName in touch.ACTIONS: check(touch._is_action_unready(action), "landing down disables every action cue after air lock clears")
@@ -76,7 +76,7 @@ func run() -> void:
 					for other: StringName in touch.ACTIONS:
 						if other != action: check(not rect.intersects(regions[other]), "scaled product buttons never overlap")
 	var bot := LocalAICommandSource.new(&"bot", 7, {"simplified_combat":true,"heavy_range":300})
-	var actor := {"id":"bot","on_floor":true,"state":"IDLE","position":Vector2(500,572),"velocity":Vector2.ZERO,"air_jumps":1,"stocks":3,"special_cooldown_ticks":0}
+	var actor := {"id":"bot","on_floor":true,"state":"IDLE","position":Vector2(500,572),"velocity":Vector2.ZERO,"air_jumps":1,"stocks":3,"special_gauge":20}
 	var target := {"id":"target","on_floor":true,"state":"IDLE","position":Vector2(560,572),"stocks":3}
 	var view := {"fighters":[actor,target]}
 	var seen := {}
@@ -85,7 +85,7 @@ func run() -> void:
 			check(command.action_id not in [&"dash",&"evade",&"ultimate"] and not (command.action_id == &"attack_heavy" and command.edge == CombatIntent.Edge.RELEASE), "AI never emits removed or charge-release commands")
 			seen[command.action_id] = true
 	check(seen.has(&"attack_heavy") and seen.has(&"attack_light"), "AI uses single heavy and light attacks")
-	check(LanInvite.PROTOCOL_VERSION == 5 and LanMatchClient.PROTOCOL_VERSION == 5, "LAN uses protocol five")
+	check(LanInvite.PROTOCOL_VERSION == 6 and LanMatchClient.PROTOCOL_VERSION == 6, "LAN uses protocol six")
 	var server: Node = load("res://server/game/lan_game_server.gd").new()
 	server.catalog = catalog.combat
 	for selection: Dictionary in [{"schema_version":1,"character_id":"myo-ryung","job_id":"","accessory_id":""},{"schema_version":1,"character_id":"nabi","job_id":"","accessory_id":"fixture-thorns"}]:
@@ -103,7 +103,7 @@ func run() -> void:
 	app.solo_participant_count = 8
 	app.start_match()
 	await physics_frame
-	check(app.match_controller.rules.simplified_combat and app.match_controller.rules.special_cooldown_ticks == 300, "actual product uses a private simplified rule instance")
+	check(app.match_controller.rules.simplified_combat and app.match_controller.rules.special_cooldown_ticks == 0, "actual product uses a private simplified rule instance")
 	for fighter: FighterController in app.match_controller.call("_fighters"):
 		check(catalog.is_playable_character(fighter.runtime_profile.character_id) and fighter.runtime_profile.accessory_id == &"", "actual eight-player match uses only active fighters without accessories")
 	check((load("res://assets/combat/phase1_combat_rules.tres") as CombatRules).simplified_combat == false, "legacy rule source remains untouched")

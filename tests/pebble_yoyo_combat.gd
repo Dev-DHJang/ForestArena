@@ -30,7 +30,7 @@ func run() -> void:
 	controller.presentation_event.connect(func(id: StringName, payload: Dictionary) -> void:
 		if id == &"hit_resolved" and payload.get("action_id") == &"use_equipment": hit_events.append(payload.duplicate(true)))
 	_test_data_and_priority()
-	_test_timing_and_cooldown()
+	_test_timing_and_gauge()
 	_test_swept_hit_and_return()
 	_test_protection_and_exact_stun()
 	_test_cast_locks_and_interrupt()
@@ -96,7 +96,11 @@ func _test_data_and_priority() -> void:
 	check(EQUIPMENT.is_valid_definition() and EQUIPMENT.active_ability.is_valid_definition(), "new active equipment validates")
 	var first := profile(&"ja-hyun")
 	first.active_ability.reach = 999.0
-	check(EQUIPMENT.active_ability.reach == 180.0 and profile(&"nabi").active_ability.reach == 180.0, "source ability and profiles are independently copied")
+	check(EQUIPMENT.active_ability.reach == 180.0 and profile(&"nabi").active_ability.reach == 210.0, "source ability and profiles are independently copied")
+	for character_id: StringName in [&"ja-hyun", &"nabi"]:
+		var built := profile(character_id)
+		check(is_equal_approx(built.active_ability.hitbox_size.x, built.stats.standing_body.y * 0.035), "disc fits the palm")
+		check(is_equal_approx(built.active_ability.reach, built.stats.standing_body.y * 3.0), "max reach scales per fighter")
 	var invalid := EQUIPMENT.active_ability.duplicate(true) as AccessoryAbilityData
 	invalid.return_ticks = 0
 	check(not invalid.is_valid_definition(), "invalid ability timing rejected")
@@ -112,30 +116,51 @@ func _test_data_and_priority() -> void:
 	check(resolved[-1].action_id == &"drop_platform", "platform drop precedes equipment")
 
 
-func _test_timing_and_cooldown() -> void:
+func _test_timing_and_gauge() -> void:
 	setup()
 	var player := controller.player
 	press(player, &"use_equipment")
 	steps(1)
-	check(player.state == FighterController.State.EQUIPMENT and player.equipment_phase == "startup" and player.runtime_state.equipment_cooldown_ticks == 599, "valid start consumes cooldown once")
+	check(player.state == FighterController.State.EQUIPMENT and player.equipment_phase == "startup" and player.runtime_state.equipment_gauge == 10, "valid start consumes one equipment charge")
 	steps(5)
 	check(player.equipment_phase == "startup", "six startup ticks")
+	var release := player.global_position + player.runtime_profile.stats.ground_release_hand + Vector2.DOWN * player.ground_contact_offset_y()
 	steps(1)
 	check(player.equipment_phase == "extend", "outbound starts after startup")
+	check(player.equipment_previous_position.is_equal_approx(release) and player.equipment_position.is_equal_approx(release + Vector2.RIGHT * (219.0 / 18.0)), "first outbound tick leaves the release hand by one flight step")
 	steps(17)
-	check(player.equipment_phase == "extend" and is_equal_approx(player.equipment_position.x - player.equipment_origin().x, 180.0), "outbound reaches180 in18 ticks")
+	check(player.equipment_phase == "extend" and is_equal_approx(player.equipment_position.x - player.equipment_origin().x, 219.0), "outbound reaches three standing heights in18 ticks")
 	steps(18)
 	check(player.equipment_phase == "return" and player.equipment_position.is_equal_approx(player.equipment_origin()), "return reaches arm after18 ticks")
 	steps(6)
 	check(player.equipment_phase == "idle", "full action ends at48 ticks")
-	steps(551)
-	check(player.runtime_state.equipment_cooldown_ticks == 1, "one cooldown tick remains before boundary")
+	press(player, &"use_equipment")
+	steps(48)
+	check(player.runtime_state.equipment_gauge == 0, "second use spends remaining charge")
 	press(player, &"use_equipment")
 	steps(1)
-	check(player.equipment_phase == "idle" and player.runtime_state.equipment_cooldown_ticks == 0, "input before ready boundary rejects without consumption")
+	check(player.equipment_phase == "idle" and player.equipment_activation_serial == 2, "third press rejected")
+	press(player, &"attack_special")
+	steps(100)
+	check(player.runtime_state.equipment_gauge == 0 and player.runtime_state.special_gauge == 10, "special spends only its own charge")
+	press(player, &"attack_special")
+	steps(100)
+	press(player, &"attack_special")
+	steps(1)
+	check(player.active_attack == null and player.runtime_state.special_gauge == 0, "third special rejected")
+	for i in range(9):
+		press(player, &"attack_light")
+		steps(60)
+	check(player.runtime_state.special_gauge == 9 and player.runtime_state.equipment_gauge == 9, "nine basic starts fall short of one use")
 	press(player, &"use_equipment")
 	steps(1)
-	check(player.equipment_phase == "startup" and player.runtime_state.equipment_cooldown_ticks == 599, "next press exactly600 ticks after start succeeds")
+	check(player.equipment_phase == "idle", "partial gauge cannot pay for a cast")
+	press(player, &"attack_heavy")
+	steps(70)
+	check(player.runtime_state.special_gauge == 10 and player.runtime_state.equipment_gauge == 10, "tenth basic start restores both charges")
+	press(player, &"use_equipment")
+	steps(1)
+	check(player.equipment_phase == "startup" and player.runtime_state.equipment_gauge == 0 and player.runtime_state.special_gauge == 10, "equipment independently spends restored charge")
 
 
 func _test_swept_hit_and_return() -> void:
@@ -217,17 +242,17 @@ func _test_cast_locks_and_interrupt() -> void:
 	press(player, &"guard")
 	steps(1)
 	check(player.state == FighterController.State.EQUIPMENT and not player.runtime_state.guarding, "guard cannot start during equipment")
-	var cooldown := player.runtime_state.equipment_cooldown_ticks
+	var remaining := player.runtime_state.equipment_gauge
 	var incoming := controller.training_dummy.attacks[0]
 	player.apply_hit(incoming, Vector2.ZERO, 30, controller.rules)
-	check(player.equipment_phase == "idle" and player.equipment_sweep_rect().size == Vector2.ZERO and player.runtime_state.equipment_cooldown_ticks == cooldown, "damage removes equipment without refund")
+	check(player.equipment_phase == "idle" and player.equipment_sweep_rect().size == Vector2.ZERO and player.runtime_state.equipment_gauge == remaining, "damage removes equipment without refund")
 	player.state = FighterController.State.IDLE
-	player.runtime_state.equipment_cooldown_ticks = 0
+	player.runtime_state.equipment_gauge = 20
 	player.runtime_state.guarding = true
 	player.state = FighterController.State.GUARD
 	press(player, &"use_equipment")
 	steps(1)
-	check(player.equipment_phase == "idle" and player.runtime_state.equipment_cooldown_ticks == 0, "guarded use rejects without cooldown")
+	check(player.equipment_phase == "idle" and player.runtime_state.equipment_gauge == 20, "guarded use rejects without consumption")
 
 
 func _test_air_and_stock() -> void:
@@ -243,13 +268,13 @@ func _test_air_and_stock() -> void:
 	check(player.state == FighterController.State.EQUIPMENT and player.global_position.y > before_y and player.velocity.x == 0.0 and player.air_jumps_remaining == budget, "air cast falls under gravity without consuming air actions")
 	steps(38)
 	check(player.equipment_phase == "idle", "landing preserves action clock until normal completion")
-	var cooldown := player.runtime_state.equipment_cooldown_ticks
+	var remaining := player.runtime_state.equipment_gauge
 	player.lose_stock(controller.rules)
-	check(player.runtime_state.equipment_cooldown_ticks == cooldown, "stock loss does not reset cooldown")
+	check(player.runtime_state.equipment_gauge == remaining, "lost stock does not refill before respawn")
 	steps(controller.rules.respawn_delay_ticks)
-	check(player.runtime_state.equipment_cooldown_ticks > 0, "respawn preserves remaining cooldown")
+	check(player.runtime_state.equipment_gauge == 20, "respawn restores both equipment charges")
 	controller.reset_match()
-	check(player.runtime_state.equipment_cooldown_ticks == 0 and player.equipment_phase == "idle", "new match resets equipment")
+	check(player.runtime_state.equipment_gauge == 20 and player.equipment_phase == "idle", "new match resets equipment")
 
 
 func _test_teams_and_simultaneous() -> void:
@@ -268,6 +293,10 @@ func _test_teams_and_simultaneous() -> void:
 	setup(true)
 	player = controller.player
 	target = controller.training_dummy
+	# Use matching characters so their calibrated hand positions and flight speeds
+	# reach the opposing hurtboxes on the same tick.
+	target.configure_profile(profile(&"ja-hyun"))
+	target.facing = -1
 	target.global_position.x = 740
 	press(player, &"use_equipment")
 	press(target, &"use_equipment")
@@ -283,13 +312,13 @@ func _test_snapshot_and_determinism() -> void:
 		press(controller.player, &"use_equipment")
 		steps(12)
 		var sent := controller.network_snapshot().fighters[0] as Dictionary
-		check(sent.equipment_phase == "extend" and sent.equipment_tick == 12 and sent.equipment_cooldown_ticks == 588 and sent.accessory_id == "pebble-yoyo", "snapshot carries authoritative equipment state")
+		check(sent.equipment_phase == "extend" and sent.equipment_tick == 12 and sent.equipment_gauge == 10 and sent.accessory_id == "pebble-yoyo", "snapshot carries authoritative equipment state")
 		var remote := FighterController.new()
 		remote.character_data = controller.player.character_data
 		remote.fighter_id = &"remote"
 		remote.configure_profile(profile(&"ja-hyun"))
 		remote.apply_network_snapshot(sent)
-		check(remote.equipment_phase == "extend" and remote.equipment_tick == 12 and remote.equipment_phase_tick == 5 and remote.equipment_position == controller.player.equipment_position and remote.runtime_state.equipment_cooldown_ticks == 588, "network display restores equipment without simulating")
+		check(remote.equipment_phase == "extend" and remote.equipment_tick == 12 and remote.equipment_phase_tick == 5 and remote.equipment_position == controller.player.equipment_position and remote.runtime_state.equipment_gauge == 10, "network display restores equipment without simulating")
 		remote.free()
 		steps(40)
 		hashes.append(controller.snapshot_hash())
@@ -322,7 +351,12 @@ func _test_wall() -> void:
 	await physics_frame
 	controller.training_dummy.global_position = Vector2(770, 572)
 	press(controller.player, &"use_equipment")
-	steps(16)
+	while controller.player.equipment_tick < 24 and controller.player._equipment_return_start < 0:
+		steps(1)
+	var contact := controller.player.equipment_position
+	var turnaround_hand := controller.player.equipment_origin()
+	steps(1)
+	check(controller.player.equipment_position.is_equal_approx(contact.lerp(turnaround_hand, 1.0 / 18.0)), "wall return retracts smoothly from the clipped contact point")
 	check(controller.player.equipment_phase == "return" and controller.player.equipment_position.x < 690, "solid terrain starts early retraction before crossing the wall")
 	var wall_snapshot := controller.network_snapshot().fighters[0] as Dictionary
 	check(wall_snapshot.equipment_phase_tick == controller.player.equipment_tick - controller.player._equipment_return_start - 1 and wall_snapshot.equipment_phase_tick < 18, "early wall return reports phase-local elapsed ticks for motion")
@@ -361,7 +395,7 @@ func _test_one_way_platform() -> void:
 	# Equipment at y540 crosses a one-way platform from below/sideways.
 	press(controller.player, &"use_equipment")
 	steps(24)
-	check(controller.player.equipment_phase == "extend" and is_equal_approx(controller.player.equipment_position.x - controller.player.equipment_origin().x, 180.0), "one-way underside and sides do not stop horizontal equipment")
+	check(controller.player.equipment_phase == "extend" and is_equal_approx(controller.player.equipment_position.x - controller.player.equipment_origin().x, 219.0), "one-way underside and sides do not stop horizontal equipment")
 	platform.free()
 
 
@@ -378,7 +412,7 @@ func _test_same_tick_incoming_hit() -> void:
 
 
 func _test_ai_equipment_commands() -> void:
-	var actor := {"id": "bot", "on_floor": true, "state": "IDLE", "position": Vector2(600, 572), "velocity": Vector2.ZERO, "air_jumps": 1, "stocks": 3, "special_cooldown_ticks": 0, "equipment_ability_id": "pebble-yoyo", "equipment_cooldown_ticks": 0, "equipment_reach": 180.0}
+	var actor := {"id": "bot", "on_floor": true, "state": "IDLE", "position": Vector2(600, 572), "velocity": Vector2.ZERO, "air_jumps": 1, "stocks": 3, "special_cooldown_ticks": 0, "equipment_ability_id": "pebble-yoyo", "equipment_gauge": 20, "equipment_charge_cost": 10, "equipment_reach": 180.0}
 	var target := {"id": "target", "on_floor": true, "state": "IDLE", "position": Vector2(740, 572), "stocks": 3}
 	var view := {"fighters": [actor, target]}
 	var bot := LocalAICommandSource.new(&"bot", 79, {"simplified_combat": true})
@@ -387,12 +421,12 @@ func _test_ai_equipment_commands() -> void:
 		for command: CombatIntent in bot.commands_for_tick(tick, view):
 			if command.action_id == &"use_equipment": casts += 1
 	check(casts > 0, "equipped AI uses equipment through the common intent path")
-	actor.equipment_cooldown_ticks = 600
+	actor.equipment_gauge = 9
 	bot.reset()
 	for tick: int in range(1, 301):
 		for command: CombatIntent in bot.commands_for_tick(tick, view):
-			check(command.action_id != &"use_equipment", "AI respects visible equipment cooldown")
-	actor.equipment_cooldown_ticks = 0
+			check(command.action_id != &"use_equipment", "AI respects available charges")
+	actor.equipment_gauge = 20
 	actor.equipment_ability_id = ""
 	bot.reset()
 	for tick: int in range(1, 301):

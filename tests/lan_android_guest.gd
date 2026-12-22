@@ -1,6 +1,6 @@
 extends Node
 
-const PROTOCOL_VERSION := 5
+const PROTOCOL_VERSION := 6
 const TIMEOUT_MSEC := 60_000
 
 var peer := WebSocketMultiplayerPeer.new()
