@@ -33,7 +33,7 @@ func _init(simplified := true) -> void:
 
 	var yoyo := load("res://assets/loadouts/pebble_yoyo_accessory.tres") as AccessoryData
 	combat.accessories.append(yoyo)
-	products.append({"kind": "accessory", "id": "pebble-yoyo", "name": "조약돌 요요", "description": "전방으로 발사·회수 · 발사 중 적중 시 0.5초 경직 · 쿨타임 10초", "price": 0, "asset_id": "fa.accessory.pebble.yoyo"})
+	products.append({"kind": "accessory", "id": "pebble-yoyo", "name": "조약돌 요요", "description": "나가는 요요에 맞으면 0.5초 경직되며 끌려옵니다 · 쿨타임 10초", "price": 0, "asset_id": "fa.accessory.pebble.yoyo"})
 
 func product(id: String) -> Dictionary:
 	for item: Dictionary in products:

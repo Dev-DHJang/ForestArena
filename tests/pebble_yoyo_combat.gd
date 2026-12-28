@@ -17,6 +17,7 @@ func run() -> void:
 	scene = (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	root.add_child(scene)
 	await physics_frame
+	root.get_node("ForestArenaAudio").set_levels(0.0, 0.0, true, false)
 	controller = scene.get_node("MatchController") as MatchController
 	controller.set_physics_process(false)
 	controller.bot_source = null
@@ -31,6 +32,7 @@ func run() -> void:
 		if id == &"hit_resolved" and payload.get("action_id") == &"use_equipment": hit_events.append(payload.duplicate(true)))
 	_test_data_and_priority()
 	_test_timing_and_cooldown()
+	_test_disc_and_pull()
 	_test_swept_hit_and_return()
 	_test_protection_and_exact_stun()
 	_test_cast_locks_and_interrupt()
@@ -122,13 +124,13 @@ func _test_timing_and_cooldown() -> void:
 	check(player.equipment_phase == "startup", "six startup ticks")
 	steps(1)
 	check(player.equipment_phase == "extend", "outbound starts after startup")
-	steps(17)
-	check(player.equipment_phase == "extend" and is_equal_approx(player.equipment_position.x - player.equipment_origin().x, 180.0), "outbound reaches180 in18 ticks")
-	steps(18)
-	check(player.equipment_phase == "return" and player.equipment_position.is_equal_approx(player.equipment_origin()), "return reaches arm after18 ticks")
+	steps(19)
+	check(player.equipment_phase == "extend" and is_equal_approx(player.equipment_position.x - player.equipment_origin().x, 180.0), "outbound reaches180 in20 ticks")
+	steps(20)
+	check(player.equipment_phase == "return" and player.equipment_position.is_equal_approx(player.equipment_origin()), "return reaches arm after20 ticks")
 	steps(6)
-	check(player.equipment_phase == "idle", "full action ends at48 ticks")
-	steps(551)
+	check(player.equipment_phase == "idle", "full action ends at52 ticks")
+	steps(547)
 	check(player.runtime_state.equipment_cooldown_ticks == 1, "one cooldown tick remains before boundary")
 	press(player, &"use_equipment")
 	steps(1)
@@ -145,18 +147,19 @@ func _test_swept_hit_and_return() -> void:
 	target.global_position.x = 740
 	var hp := target.current_hp
 	press(player, &"use_equipment")
-	steps(24)
+	steps(26)
 	check(hit_events.size() == 1 and target.current_hp == hp, "outbound hits once without HP damage")
-	check(target.hitstun_ticks > 0 and target.velocity.x == 0.0, "pure stun has no added horizontal knockback")
-	steps(24)
+	check(target.hitstun_ticks > 0 and target.velocity.x < 0.0, "stun pulls toward the thrower")
+	steps(26)
+	check(absf(target.global_position.x - player.global_position.x - 64.0) < 0.5 and target.velocity.x == 0, "stops at 64 without residual sliding")
 	check(hit_events.size() == 1, "return and lingering overlap never hit twice")
 	setup()
 	target = controller.training_dummy
 	target.global_position = Vector2(750, 250)
 	press(controller.player, &"use_equipment")
-	steps(25)
+	steps(27)
 	target.global_position = Vector2(740, 572)
-	steps(23)
+	steps(25)
 	check(hit_events.is_empty(), "target entering only on return is not hit")
 	setup()
 	player = controller.player
@@ -180,10 +183,10 @@ func _test_protection_and_exact_stun() -> void:
 	target.runtime_profile.stats.weight = 0.5
 	var result := HitResolver.resolve_equipment(source, target, ability)
 	check(result.type == HitResult.Type.HIT and target.hitstun_ticks == 30, "stun is exactly30 despite weight and current2x multiplier")
-	check(target.current_hp == hp and target.velocity == Vector2(42, -12) and target.air_jumps_remaining == air_jumps, "pure stun preserves HP momentum and air budget")
+	check(target.current_hp == hp and target.velocity == Vector2(42, -12) and target.air_jumps_remaining == air_jumps, "contact preserves HP and air budget before pull advances")
 	target.hitstun_ticks = 60
-	HitResolver.resolve_equipment(source, target, ability)
-	check(target.hitstun_ticks == 60, "equipment never shortens existing longer stun")
+	result = HitResolver.resolve_equipment(source, target, ability)
+	check(target.hitstun_ticks == 60 and result.hitstun_ticks == 60, "equipment never shortens existing longer stun")
 	setup()
 	target = controller.training_dummy
 	target.runtime_state.guarding = true
@@ -241,7 +244,7 @@ func _test_air_and_stock() -> void:
 	press(player, &"use_equipment")
 	steps(10)
 	check(player.state == FighterController.State.EQUIPMENT and player.global_position.y > before_y and player.velocity.x == 0.0 and player.air_jumps_remaining == budget, "air cast falls under gravity without consuming air actions")
-	steps(38)
+	steps(42)
 	check(player.equipment_phase == "idle", "landing preserves action clock until normal completion")
 	var cooldown := player.runtime_state.equipment_cooldown_ticks
 	player.lose_stock(controller.rules)
@@ -261,7 +264,7 @@ func _test_teams_and_simultaneous() -> void:
 	controller.local_match_mode = LocalMatchConfig.Mode.TEAM
 	controller.team_by_fighter_id = {player.fighter_id: &"alpha", target.fighter_id: &"alpha", opponent.fighter_id: &"beta"}
 	press(player, &"use_equipment")
-	steps(48)
+	steps(52)
 	check(hit_events.is_empty() and target.hitstun_ticks == 0, "equipment excludes teammates")
 	controller.additional_fighters.clear()
 	opponent.free()
@@ -301,7 +304,7 @@ func _test_multiple_targets() -> void:
 	var extra := _extra_fighter(&"extra", Vector2(790, 572))
 	controller.training_dummy.global_position.x = 730
 	press(controller.player, &"use_equipment")
-	steps(24)
+	steps(26)
 	check(hit_events.size() == 2 and extra.hitstun_ticks > 0 and controller.training_dummy.hitstun_ticks > 0, "one outbound cast can hit two different enemies once each")
 	controller.additional_fighters.clear()
 	extra.free()
@@ -325,7 +328,7 @@ func _test_wall() -> void:
 	steps(16)
 	check(controller.player.equipment_phase == "return" and controller.player.equipment_position.x < 690, "solid terrain starts early retraction before crossing the wall")
 	var wall_snapshot := controller.network_snapshot().fighters[0] as Dictionary
-	check(wall_snapshot.equipment_phase_tick == controller.player.equipment_tick - controller.player._equipment_return_start - 1 and wall_snapshot.equipment_phase_tick < 18, "early wall return reports phase-local elapsed ticks for motion")
+	check(wall_snapshot.equipment_phase_tick == controller.player.equipment_tick - controller.player._equipment_return_start - 1 and wall_snapshot.equipment_phase_tick < 20, "early wall return reports phase-local elapsed ticks for motion")
 	steps(32)
 	check(hit_events.is_empty(), "equipment cannot strike through solid wall")
 	wall.free()
@@ -360,7 +363,7 @@ func _test_one_way_platform() -> void:
 	check(controller.player._equipment_terrain_fraction(Vector2(700, 560), Vector2(700, 500)) == 1.0, "one-way underside allows ascending equipment")
 	# Equipment at y540 crosses a one-way platform from below/sideways.
 	press(controller.player, &"use_equipment")
-	steps(24)
+	steps(26)
 	check(controller.player.equipment_phase == "extend" and is_equal_approx(controller.player.equipment_position.x - controller.player.equipment_origin().x, 180.0), "one-way underside and sides do not stop horizontal equipment")
 	platform.free()
 
@@ -398,3 +401,43 @@ func _test_ai_equipment_commands() -> void:
 	for tick: int in range(1, 301):
 		for command: CombatIntent in bot.commands_for_tick(tick, view):
 			check(command.action_id != &"use_equipment", "unequipped AI never emits equipment action")
+
+func _test_disc_and_pull() -> void:
+	var box := Rect2(100, 100, 40, 90)
+	var half := EQUIPMENT.active_ability.hitbox_size * 0.5
+	check(half == Vector2(12,12) and EQUIPMENT.active_ability.round_hitbox, "24px diameter")
+	for side: int in [-1,1]:
+		var offset := Vector2(side*150,0)
+		var pass_by := Vector2(120,92)
+		var point := FighterController.swept_contact(pass_by-offset, pass_by+offset, box, half, true)
+		check(point == Vector2(100 if side > 0 else 140,100), "8px offset contacts the nearest corner")
+		pass_by.y = 87
+		check(not FighterController.swept_contact(pass_by-offset,pass_by+offset,box,half,true).is_finite(), "13px clearance misses")
+	check(not FighterController.swept_contact(Vector2(80,90),Vector2(90,90),box,half,true).is_finite(), "empty AABB corner misses")
+	for side: int in [-1,1]:
+		setup()
+		var source := controller.player
+		var target := controller.training_dummy
+		source.facing = side
+		target.global_position.x = source.global_position.x + side * 192
+		press(source, &"use_equipment")
+		steps(26)
+		check(hit_events.size() == 1 and target.pull_ticks_remaining > 0, "both directions initiate pull")
+		if hit_events.is_empty(): continue
+		var event := hit_events[0]
+		check(event.direction.x * side < 0 and absf(event.point.x - (600 + side*165)) < 0.1, "server reports actual edge and inward direction")
+		var saved := controller.network_snapshot()
+		var remote := FighterController.new()
+		remote.character_data = target.character_data
+		remote.configure_profile(profile(&"nabi", false))
+		remote.apply_network_snapshot(JSON.parse_string(JSON.stringify(saved.fighters[1])))
+		check(remote.pull_ticks_remaining == target.pull_ticks_remaining and remote.pull_anchor == target.pull_anchor and remote.hitstun_ticks == target.hitstun_ticks, "mid-pull resume restores anchor and clocks")
+		remote.free()
+		steps(target.hitstun_ticks)
+		check(absf((target.global_position.x-source.global_position.x)*side-64) < 0.5 and controller.tick - int(event.tick) == 30, "pull completes inside exact stun")
+	setup()
+	var near := controller.training_dummy
+	near.global_position.x = 659
+	press(controller.player, &"use_equipment")
+	steps(12)
+	check(near.hitstun_ticks > 0 and near.pull_ticks_remaining == 0 and absf(near.global_position.x - 659) < 0.01, "near target never pushed away")

@@ -124,6 +124,7 @@ func reset_session(playback := false) -> void:
 	sim.set_physics_process(false)
 	sim.configure_lab(puppet, partner, style, alternate)
 	_bot = LocalAICommandSource.new(partner.fighter_id, 7301, {"simplified_combat":true})
+	$Arena.baseline_flash = true
 	$Arena.play_combat_event(&"reset", {})
 	$Ranges.controller = sim
 	$Effects.setup(sim, puppet_visual, enhanced, settings.get("reduce_visual_effects",false))
@@ -137,6 +138,7 @@ func reset_session(playback := false) -> void:
 	_refresh()
 
 func _event(event: StringName, payload: Dictionary) -> void:
+	partner_visual.reduce_impacts = not enhanced or $Effects.reduced
 	partner_visual.play_combat_event(event, payload)
 	if not enhanced and event == &"hit_resolved" and payload.result not in ["IMMUNE","MISS"]:
 		$Arena.play_combat_event(event, payload)

@@ -23,6 +23,7 @@ var _missing_resource_ids: PackedStringArray = []
 var app_shell_mode := false
 var _text_scale := 1.0
 var combat_audio: CombatAudio
+var impacts := preload("res://scripts/combat_impact.gd").new()
 var forestlight_hud: Control
 var combat_debug_overlay: Node2D
 var combat_debug_legend: RichTextLabel
@@ -39,6 +40,12 @@ func _ready() -> void:
 	hud_panel.hide()
 	$Interface/PhaseLabel.hide()
 	match_controller.snapshot_changed.connect(_render_snapshot)
+	impacts.name = "CombatImpacts"
+	impacts.z_index = 8
+	impacts.camera = $Camera2D
+	add_child(impacts)
+	match_controller.presentation_event.connect(impacts.play_combat_event)
+	match_controller.player.presentation_reset.connect(impacts.reset)
 	match_controller.presentation_event.connect(arena_visual.play_combat_event)
 	match_controller.presentation_event.connect(_present_fighter_event)
 	combat_audio = CombatAudioScript.new()
@@ -107,6 +114,7 @@ func _apply_resource_ui() -> void:
 func apply_accessibility(settings: Dictionary) -> void:
 	_text_scale = float(settings.get("text_scale", 1.0))
 	arena_visual.apply_accessibility(settings)
+	impacts.reduced = arena_visual.reduce_visual_effects
 	combat_audio.apply_accessibility(settings)
 	touch.apply_accessibility(settings)
 	readout.add_theme_font_size_override("font_size", roundi(22 * _text_scale))
@@ -177,6 +185,7 @@ func _present_fighter_event(event_id: StringName, payload: Dictionary) -> void:
 	for fighter: FighterController in match_controller.call("_fighters"):
 		var visual := fighter.get_node_or_null("Presentation")
 		if visual != null and visual.has_method("play_combat_event"):
+			visual.reduce_impacts = impacts.reduced
 			visual.play_combat_event(event_id, payload)
 
 

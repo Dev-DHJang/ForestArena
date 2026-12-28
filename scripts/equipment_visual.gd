@@ -50,9 +50,11 @@ func _draw() -> void:
 	var root_point := string_root()
 	var tip := display_tip()
 	if root_point.distance_to(tip) > 2.0:
-		draw_line(root_point, tip, Color("fff0ca"), 1.8, true)
+		draw_line(root_point, tip, Color("215458"), 3.2, true)
+		draw_line(root_point, tip, Color("fff0ca"), 1.6, true)
+	if ability.round_hitbox:
+		draw_circle(tip, ability.hitbox_size.x * 0.5, Color("173d42"), true, -1, true)
 	if _texture != null:
-		# Rotation changes only the drawing, never the authoritative square hitbox.
 		draw_set_transform(tip, display_rotation())
-		draw_texture_rect(_texture, Rect2(Vector2(-14,-14),Vector2(28,28)), false)
+		draw_texture_rect(_texture, Rect2(-ability.hitbox_size * 0.5, ability.hitbox_size), false)
 		draw_set_transform(Vector2.ZERO)

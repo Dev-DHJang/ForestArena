@@ -26,6 +26,9 @@ signal presentation_event(event_id: StringName, payload: Dictionary)
 
 var presentation_epoch := 0
 var presentation_sequence := 0
+var _remote_epoch := -1
+var _remote_sequence := -1
+var _remote_tick := -1
 var tick := 0
 var paused := false
 var winner_id: StringName
@@ -159,6 +162,8 @@ func snapshot_hash() -> String:
 
 func network_snapshot() -> Dictionary:
 	var value := snapshot()
+	value["epoch"] = presentation_epoch
+	value["event_seq"] = presentation_sequence
 	var network_fighters: Array[Dictionary] = []
 	for fighter_value: Dictionary in value.fighters:
 		var item := fighter_value.duplicate(true)
@@ -268,14 +273,18 @@ func _resolve_hits() -> void:
 		_hit_counts["%s:last" % hit.key] = tick
 
 
-## A local simulation can observe the exact overlap without adding it to LAN events.
-func _resolve_contact(context: HitContext, _overlap: Rect2) -> HitResult:
+## Freeze contact geometry before the fighters separate or turn.
+func _resolve_contact(context: HitContext, overlap: Rect2) -> HitResult:
 	var target := context.defender
 	var attack := context.attack
 	var guard_before := target.runtime_state.guard_durability
 	var result := HitResolver.resolve(context, rules)
-	_emit_presentation(&"hit_resolved", {"tick": tick, "attacker_id": context.attacker.fighter_id, "defender_id": target.fighter_id, "attack_id": attack.attack_id, "result": HitResult.Type.keys()[result.type], "reaction": result.reaction, "action_id": attack.action_id, "character_id": context.attacker.character_data.character_id, "activation_serial": context.attacker.activation_serial})
-	if result.type == HitResult.Type.BLOCK and guard_before > 0.0 and target.runtime_state.guard_durability <= 0.0:
+	var broken := result.type == HitResult.Type.BLOCK and guard_before > 0.0 and target.runtime_state.guard_durability <= 0.0
+	var power := 1 if attack.action_id == &"attack_light" else 3
+	if attack.is_finisher or attack.action_id == &"attack_special": power = 4
+	if result.type == HitResult.Type.BLOCK: power = 4 if broken else 1
+	_present_contact(context.attacker, target, attack.attack_id, attack.action_id, context.attacker.activation_serial, result, overlap.get_center(), context.source_facing, power)
+	if broken:
 		_emit_presentation(&"guard_break", {"tick": tick, "fighter_id": target.fighter_id})
 	return result
 
@@ -416,6 +425,9 @@ func _on_fighter_presentation(event_id: StringName, payload: Dictionary, fighter
 	payload = payload.duplicate()
 	payload["tick"] = tick
 	payload["fighter_id"] = fighter.fighter_id
+	if event_id == &"land":
+		payload["point"] = {"x": fighter.global_position.x, "y": fighter.global_position.y + fighter.ground_contact_offset_y()}
+		payload["hard"] = fighter.state in [FighterController.State.LAUNCH, FighterController.State.KNOCK_DOWN]
 	payload["character_id"] = fighter.character_data.character_id
 	_emit_presentation(event_id, payload)
 
@@ -426,12 +438,43 @@ func _resolve_equipment_hits() -> void:
 	for source: FighterController in _fighters():
 		if source.state != FighterController.State.EQUIPMENT: continue
 		for target: FighterController in _fighters():
-			if source == target or _are_allies(source, target) or not source.equipment_hits(target): continue
-			candidates.append({"source": source, "target": target, "ability": source.equipment_ability(), "serial": source.equipment_activation_serial})
+			if source == target or _are_allies(source, target): continue
+			var contact := source.equipment_contact(target)
+			if not contact.is_finite(): continue
+			candidates.append({"source": source, "target": target, "ability": source.equipment_ability(), "serial": source.equipment_activation_serial, "contact": contact})
 	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return "%s:%s" % [a.source.fighter_id, a.target.fighter_id] < "%s:%s" % [b.source.fighter_id, b.target.fighter_id])
 	for hit: Dictionary in candidates:
 		var source: FighterController = hit.source
 		var target: FighterController = hit.target
 		source.equipment_hit_targets[target.fighter_id] = true
 		var result := HitResolver.resolve_equipment(source, target, hit.ability)
-		_emit_presentation(&"hit_resolved", {"tick": tick, "attacker_id": source.fighter_id, "defender_id": target.fighter_id, "attack_id": String(hit.ability.ability_id), "result": HitResult.Type.keys()[result.type], "reaction": result.reaction, "action_id": &"use_equipment", "character_id": source.character_data.character_id, "activation_serial": hit.serial})
+		_present_contact(source, target, hit.ability.ability_id, &"use_equipment", hit.serial, result, hit.contact, source.equipment_facing, 1)
+
+
+func _present_contact(source: FighterController, target: FighterController, attack_id: StringName, action: StringName, serial: int, result: HitResult, point: Vector2, facing: int, power: int) -> void:
+	var direction := result.knockback.normalized()
+	if direction.is_zero_approx(): direction = Vector2(facing, 0)
+	_emit_presentation(&"hit_resolved", {
+		"tick": tick, "attacker_id": source.fighter_id, "defender_id": target.fighter_id,
+		"attack_id": attack_id, "action_id": action, "character_id": source.character_data.character_id,
+		"activation_serial": serial, "result": HitResult.Type.keys()[result.type], "reaction": result.reaction,
+		"point": {"x": point.x, "y": point.y}, "direction": {"x": direction.x, "y": direction.y},
+		"power": power, "stun_ticks": result.hitstun_ticks,
+	})
+
+
+## LAN uses one ordered stream. Drop stale messages before audio, haptics and visuals fan out.
+func accept_remote_message(payload: Dictionary, is_snapshot: bool) -> bool:
+	var epoch := int(payload.get("epoch", -1))
+	var sequence := int(payload.get("event_seq", -1))
+	var frame := int(payload.get("tick", -1))
+	if epoch < 0 or sequence < 0: return is_snapshot # Earlier LAN5 snapshots had no cursor.
+	if epoch < _remote_epoch: return false
+	if epoch == _remote_epoch:
+		if frame >= 0 and frame < _remote_tick: return false
+		if sequence < _remote_sequence or (not is_snapshot and sequence == _remote_sequence): return false
+	if epoch > _remote_epoch: _remote_tick = -1
+	_remote_tick = maxi(_remote_tick, frame)
+	_remote_epoch = epoch
+	_remote_sequence = sequence
+	return true

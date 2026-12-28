@@ -77,6 +77,11 @@ var ring_out_pending_ticks := 0
 var _network_debug_geometry: Dictionary = {}
 var _uses_network_geometry := false
 var wakeup_protection_ticks := 0
+# Only the queued link from the same fighter may bypass a held guard during light stagger.
+var stagger_source: StringName
+var stagger_next: StringName
+var stagger_serial := -1
+var stagger_guard_requested := false
 var pull_ticks_remaining := 0
 var pull_anchor := Vector2.ZERO
 var pull_speed := 0.0
@@ -152,6 +157,7 @@ func reset_for_match(rules: CombatRules) -> void:
 	runtime_state.reset(_stats().max_hp, rules.stocks_per_fighter, rules.guard_max_durability)
 	_stop_equipment()
 	equipment_activation_serial = 0
+	activation_serial = 0
 	attack_restart_lock_ticks = 0
 	global_position = spawn_position
 	velocity = Vector2.ZERO
@@ -183,6 +189,11 @@ func consume_intent(intent: CombatIntent, rules: CombatRules) -> void:
 		if (air_lock == 2 or landing_down_ticks > 0) and intent.action_id != &"move": return
 		if air_lock == 1 and intent.action_id in [&"jump", &"attack_light", &"attack_heavy", &"attack_special", &"use_equipment"]: return
 	if state in [State.SPAWNING, State.RING_OUT, State.DEAD, State.MATCH_ENDED, State.FALLING_OUT]: return
+	if stagger_source != &"":
+		# Only the command resolver's bare-down guard counts. Down plus an
+		# attack, jump or equipment is a different request.
+		if intent.action_id != &"move" or intent.edge == CombatIntent.Edge.RELEASE:
+			stagger_guard_requested = intent.action_id == &"guard"
 	if intent.action_id == &"move":
 		input_direction = CombatIntent.Direction.NEUTRAL if intent.edge == CombatIntent.Edge.RELEASE else intent.direction
 		if state == State.GUARD and input_direction != CombatIntent.Direction.DOWN:
@@ -283,6 +294,9 @@ func step_tick(rules: CombatRules) -> void:
 		_finish_tick()
 		return
 	diagnostic = ""
+	# Hits are resolved after movement. Keep link identity through the
+	# final stun tick so an unrelated opener cannot beat a held guard.
+	if state != State.HITSTUN and stagger_source != &"": clear_stagger_link()
 	if wakeup_protection_ticks > 0: wakeup_protection_ticks -= 1
 	if air_lock_ticks > 0:
 		air_lock_ticks -= 1
@@ -290,7 +304,8 @@ func step_tick(rules: CombatRules) -> void:
 			air_lock = 0
 			landing_knockdown_pending = false
 			air_lock_expired = true
-	if pull_ticks_remaining > 0: _step_pull()
+	var pulling := pull_ticks_remaining > 0
+	if pulling: _step_pull()
 	if attack_restart_lock_ticks > 0: attack_restart_lock_ticks -= 1
 	if invulnerability_ticks > 0:
 		invulnerability_ticks -= 1
@@ -346,10 +361,11 @@ func step_tick(rules: CombatRules) -> void:
 		if landing_down_ticks > 0: landing_down_ticks = maxi(1, hitstun_ticks)
 		# Ordinary grounded stagger slows with the same fixed-tick ground drag.
 		# Launch/knock-down motion remains distinct and keeps its authored momentum.
-		if state == State.HITSTUN and is_on_floor() and pull_ticks_remaining <= 0:
+		if (state == State.HITSTUN or landing_down_ticks > 0) and is_on_floor() and not pulling:
 			velocity.x = move_toward(velocity.x, 0.0, rules.ground_deceleration / float(rules.physics_ticks_per_second))
-		_apply_gravity(rules)
+		if not pulling or is_on_floor(): _apply_gravity(rules)
 		move_and_slide()
+		if pulling and pull_ticks_remaining == 0: velocity = Vector2.ZERO
 		if hitstun_ticks <= 0:
 			if state == State.KNOCK_DOWN:
 				if landing_down_ticks > 0: wakeup_protection_ticks = 12
@@ -397,7 +413,11 @@ func get_debug_geometry() -> Dictionary:
 	for window: Dictionary in attack_hit_windows():
 		for box: Rect2 in window.boxes: boxes.append(_debug_rect(box))
 	if _equipment_sweep_active and equipment_ability() != null:
-		boxes.append(_debug_rect(equipment_sweep_rect()))
+		var sweep := _debug_rect(equipment_sweep_rect())
+		if equipment_ability().round_hitbox:
+			sweep["disc"] = {"ax": equipment_previous_position.x, "ay": equipment_previous_position.y,
+				"bx": equipment_position.x, "by": equipment_position.y, "radius": equipment_ability().hitbox_size.x * 0.5}
+		boxes.append(sweep)
 	return {"hurtbox": _debug_rect(get_hurtbox_rect()), "hitboxes": boxes}
 
 
@@ -423,7 +443,15 @@ func register_landed_hit(attack: AttackData) -> void:
 		launcher_jump_available = true
 
 
+func clear_stagger_link() -> void:
+	stagger_source = &""
+	stagger_next = &""
+	stagger_serial = -1
+	stagger_guard_requested = false
+
+
 func apply_hit(attack: AttackData, knockback_velocity: Vector2, stun_ticks: int, rules: CombatRules, reaction_override := -1) -> bool:
+	clear_stagger_link()
 	_stop_equipment()
 	current_hp = maxf(0.0, current_hp - attack.damage)
 	if current_hp <= 0.0:
@@ -447,6 +475,9 @@ func apply_hit(attack: AttackData, knockback_velocity: Vector2, stun_ticks: int,
 	match reaction:
 		AttackData.HitReaction.KNOCK_DOWN, AttackData.HitReaction.SLAM, AttackData.HitReaction.CRUMPLE:
 			state = State.KNOCK_DOWN
+			if rules.simplified_combat and is_on_floor() and attack.is_finisher and not attack.landing_knockdown:
+				landing_down_ticks = rules.landing_down_ticks
+				hitstun_ticks = landing_down_ticks
 		AttackData.HitReaction.LAUNCH, AttackData.HitReaction.GROUND_BOUNCE, AttackData.HitReaction.WALL_BOUNCE:
 			state = State.LAUNCH
 		_:
@@ -505,6 +536,7 @@ func snapshot() -> Dictionary:
 		"air_light_used": air_light_used, "air_heavy_used": air_heavy_used,
 		"air_lock": air_lock, "air_lock_ticks": air_lock_ticks, "air_lock_expired": air_lock_expired,
 		"landing_knockdown_pending": landing_knockdown_pending, "landing_down_ticks": landing_down_ticks, "wakeup_protection_ticks": wakeup_protection_ticks,
+		"stagger_source": stagger_source, "stagger_next": stagger_next, "stagger_serial": stagger_serial, "stagger_guard_requested": stagger_guard_requested,
 		"hitstun_ticks": hitstun_ticks, "landing_down_duration_ticks": landing_down_duration_ticks,
 		"ring_out_hidden": ring_out_hidden, "ring_out_pending_ticks": ring_out_pending_ticks,
 		"debug_geometry": get_debug_geometry(),
@@ -515,6 +547,7 @@ func snapshot() -> Dictionary:
 		"stocks": stocks, "position": Vector2(snappedf(global_position.x, 0.001), snappedf(global_position.y, 0.001)),
 		"velocity": Vector2(snappedf(velocity.x, 0.001), snappedf(velocity.y, 0.001)), "facing": facing,
 		"attack_id": &"" if active_attack == null else active_attack.attack_id, "attack_phase_tick": attack_phase_tick,
+		"activation_serial": activation_serial, "locked_facing": locked_facing,
 		"attack_restart_lock_ticks": attack_restart_lock_ticks,
 		"invulnerability_ticks": invulnerability_ticks, "respawn_ticks": respawn_ticks,
 		"pending_respawn_hp": snappedf(runtime_state.pending_respawn_hp, 0.001), "revive_used": runtime_state.revive_used,
@@ -540,6 +573,10 @@ func apply_network_snapshot(value: Dictionary) -> void:
 	_network_debug_geometry = value.get("debug_geometry", {}).duplicate(true)
 	ring_out_hidden = bool(value.get("ring_out_hidden", false))
 	ring_out_pending_ticks = maxi(0, int(value.get("ring_out_pending_ticks", 0)))
+	stagger_source = StringName(value.get("stagger_source", ""))
+	stagger_next = StringName(value.get("stagger_next", ""))
+	stagger_serial = int(value.get("stagger_serial", -1))
+	stagger_guard_requested = bool(value.get("stagger_guard_requested", false))
 	hitstun_ticks = maxi(0, int(value.get("hitstun_ticks", 0)))
 	landing_down_duration_ticks = maxi(1, int(value.get("landing_down_duration_ticks", 18)))
 	for key: String in ["air_light_used", "air_heavy_used", "air_lock_expired", "landing_knockdown_pending", "attack_travel_active", "attack_strike_ready", "attack_travel_failed"]:
@@ -592,7 +629,11 @@ func apply_network_snapshot(value: Dictionary) -> void:
 			if candidate.attack_id == network_attack_id:
 				active_attack = candidate
 				break
-	if not network_attack_id.is_empty() and network_attack_id != previous_attack_id: activation_serial += 1
+	locked_facing = int(value.get("locked_facing", facing))
+	if value.has("activation_serial"):
+		activation_serial = int(value.activation_serial)
+	elif not network_attack_id.is_empty() and network_attack_id != previous_attack_id:
+		activation_serial += 1
 	var state_name := String(value.get("state", ""))
 	var state_index := State.keys().find(state_name)
 	if state_index >= 0: state = state_index as State
@@ -998,6 +1039,7 @@ func attack_hit_windows() -> Array[Dictionary]:
 
 
 func _reset_air_status() -> void:
+	clear_stagger_link()
 	air_light_used = false
 	air_heavy_used = false
 	air_lock = 0
@@ -1221,9 +1263,16 @@ func _advance_equipment() -> void:
 func _equipment_terrain_fraction(from: Vector2, to: Vector2) -> float:
 	if not is_inside_tree(): return 1.0
 	var query := PhysicsShapeQueryParameters2D.new()
-	var shape := RectangleShape2D.new()
-	shape.size = equipment_ability().hitbox_size
-	query.shape = shape
+	var ability := equipment_ability()
+	var size := ability.hitbox_size
+	if ability.round_hitbox:
+		var disc := CircleShape2D.new()
+		disc.radius = size.x * 0.5
+		query.shape = disc
+	else:
+		var box := RectangleShape2D.new()
+		box.size = size
+		query.shape = box
 	query.transform = Transform2D(0.0, from)
 	query.motion = to - from
 	query.collision_mask = 1 # Terrain shares layer1; inspect one-way shape metadata below.
@@ -1231,7 +1280,7 @@ func _equipment_terrain_fraction(from: Vector2, to: Vector2) -> float:
 	var space := get_world_2d().direct_space_state
 	# Direct shape queries do not apply CharacterBody's one-way collision rules.
 	# Exclude a one-way surface unless the equipment descends across its top.
-	var swept := Rect2(from - shape.size * 0.5, shape.size).merge(Rect2(to - shape.size * 0.5, shape.size))
+	var swept := Rect2(from - size * 0.5, size).merge(Rect2(to - size * 0.5, size))
 	var broad_shape := RectangleShape2D.new()
 	broad_shape.size = swept.size
 	var broad := PhysicsShapeQueryParameters2D.new()
@@ -1246,7 +1295,7 @@ func _equipment_terrain_fraction(from: Vector2, to: Vector2) -> float:
 		var owner := collider.shape_owner_get_owner(collider.shape_find_owner(int(overlap.shape))) as CollisionShape2D
 		if owner == null or not owner.one_way_collision or owner.shape == null: continue
 		var top := owner.global_position.y + owner.shape.get_rect().position.y * absf(owner.global_scale.y)
-		if to.y <= from.y or from.y + shape.size.y * 0.5 > top + 0.1:
+		if to.y <= from.y or from.y + size.y * 0.5 > top + 0.1:
 			ignored.append(collider.get_rid())
 	query.exclude = ignored
 	if not space.intersect_shape(query, 1).is_empty(): return 0.0
@@ -1261,14 +1310,42 @@ func equipment_sweep_rect() -> Rect2:
 
 
 func equipment_hits(target: FighterController) -> bool:
-	if not _equipment_sweep_active or equipment_hit_targets.has(target.fighter_id) or equipment_ability() == null: return false
-	var half := equipment_ability().hitbox_size * 0.5
-	var target_box := target.get_hurtbox_rect().grow_individual(half.x, half.y, half.x, half.y)
-	if target_box.has_point(equipment_previous_position) or target_box.has_point(equipment_position): return true
-	var corners := [target_box.position, Vector2(target_box.end.x, target_box.position.y), target_box.end, Vector2(target_box.position.x, target_box.end.y)]
-	for index: int in 4:
-		if Geometry2D.segment_intersects_segment(equipment_previous_position, equipment_position, corners[index], corners[(index + 1) % 4]) != null: return true
-	return false
+	return equipment_contact(target).is_finite()
+
+
+func equipment_contact(target: FighterController) -> Vector2:
+	var ability := equipment_ability()
+	if not _equipment_sweep_active or equipment_hit_targets.has(target.fighter_id) or ability == null:
+		return Vector2.INF
+	return swept_contact(equipment_previous_position, equipment_position, target.get_hurtbox_rect(), ability.hitbox_size * 0.5, ability.round_hitbox)
+
+
+## Intersect the centre path with the expanded hurtbox. A round projectile
+## sweeps four straight sides and four rounded corners, even in a single tick.
+static func swept_contact(start: Vector2, finish: Vector2, box: Rect2, half: Vector2, rounded: bool) -> Vector2:
+	var closest := start.clamp(box.position, box.end)
+	var delta := finish - start
+	if rounded:
+		if closest.distance_squared_to(start) <= half.x * half.x: return closest
+	elif (closest - start).abs().x <= half.x and absf(closest.y - start.y) <= half.y:
+		return closest
+	if delta.is_zero_approx(): return Vector2.INF
+	var first := INF
+	for axis: int in 2:
+		if is_zero_approx(delta[axis]): continue
+		var side := box.position[axis] - half[axis] if delta[axis] > 0 else box.end[axis] + half[axis]
+		var t := (side - start[axis]) / delta[axis]
+		if t < 0.0 or t > 1.0: continue
+		var other := 1 - axis
+		var extent := 0.0 if rounded else half[other]
+		var projected := start[other] + delta[other] * t
+		if projected >= box.position[other] - extent and projected <= box.end[other] + extent:
+			first = minf(first, t)
+	if rounded:
+		for corner: Vector2 in [box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)]:
+			var t := Geometry2D.segment_intersects_circle(start, finish, corner, half.x)
+			if t >= 0.0 and t <= 1.0: first = minf(first, t)
+	return (start + delta * first).clamp(box.position, box.end) if is_finite(first) else Vector2.INF
 
 
 func _stop_equipment() -> void:
@@ -1283,6 +1360,7 @@ func _stop_equipment() -> void:
 
 
 func apply_equipment_stun(ticks: int) -> void:
+	clear_stagger_link()
 	# Deliberately separate from apply_hit: no HP, velocity, launch or air-budget writes.
 	_stop_equipment()
 	_clear_attack_travel()

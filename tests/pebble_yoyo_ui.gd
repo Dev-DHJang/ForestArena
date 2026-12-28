@@ -86,24 +86,28 @@ func run() -> void:
 	fighter.equipment_facing = 1
 	fighter.equipment_tick = 0
 	check(fighter.snapshot() == state_before, "display tip cannot change combat state")
-	fighter.equipment_phase = "return"
-	fighter.equipment_position = fighter.equipment_origin()
-	fighter.equipment_phase_tick = 17
-	check(effect.display_tip().is_equal_approx(effect.hand_local), "non-hitting return ends in animated palm")
-	fighter.equipment_phase = "recovery"
-	check(effect.display_tip().is_equal_approx(effect.hand_local), "catch does not jump on return to recovery")
-	fighter.equipment_tick = 43
-	fighter.equipment_phase_tick = 0
-	var caught_rotation: float = effect.display_rotation()
-	fighter.equipment_tick = 47
-	fighter.equipment_phase_tick = 4
-	check(is_equal_approx(caught_rotation,effect.display_rotation()), "caught yo-yo stops spinning during recovery")
-	fighter.equipment_tick = 26
-	fighter.equipment_phase_tick = 0
-	var wall_catch_rotation: float = effect.display_rotation()
-	fighter.equipment_tick = 30
-	fighter.equipment_phase_tick = 4
-	check(is_equal_approx(wall_catch_rotation,effect.display_rotation()), "early wall return freezes rotation at actual catch")
+	# Test a full throw and a wall encountered on the first outbound tick.
+	# Both use the complete return duration, even if their catch times differ.
+	var ability := fighter.equipment_ability()
+	for outbound: int in [ability.extend_ticks, 1]:
+		var catch_tick := ability.startup_ticks + outbound + ability.return_ticks
+		fighter.equipment_phase = "return"
+		fighter.equipment_tick = catch_tick - 1
+		fighter.equipment_phase_tick = ability.return_ticks - 2
+		var travel := ability.reach * outbound / ability.extend_ticks
+		fighter.equipment_position = fighter.equipment_origin() + Vector2(travel / ability.return_ticks, 0)
+		check(not effect.display_tip().is_equal_approx(effect.hand_local), "disc is still returning one tick before catch")
+		fighter.equipment_tick = catch_tick
+		fighter.equipment_phase_tick = ability.return_ticks - 1
+		fighter.equipment_position = fighter.equipment_origin()
+		check(effect.display_tip().is_equal_approx(effect.hand_local), "non-hitting return ends in animated palm")
+		var caught_rotation: float = effect.display_rotation()
+		fighter.equipment_phase = "recovery"
+		for phase_tick: int in range(ability.recovery_ticks - 1):
+			fighter.equipment_tick = catch_tick + phase_tick + 1
+			fighter.equipment_phase_tick = phase_tick
+			check(effect.display_tip().is_equal_approx(effect.hand_local), "catch does not jump during recovery")
+			check(is_equal_approx(caught_rotation, effect.display_rotation()), "disc stops spinning at the actual catch")
 	arena.queue_free()
 	touch.queue_free()
 	await process_frame

@@ -1334,6 +1334,22 @@
       "godot": true
     },
     {
+      "id": "combat_impact",
+      "command": [
+        "godot",
+        "--headless",
+        "--path",
+        ".",
+        "--script",
+        "res://tests/combat_impact.gd"
+      ],
+      "suites": [
+        "combat",
+        "presentation"
+      ],
+      "godot": true
+    },
+    {
       "id": "combat_debug_settings",
       "command": [
         "godot",

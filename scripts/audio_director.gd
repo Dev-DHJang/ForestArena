@@ -194,7 +194,7 @@ func resolve_event(event_id: StringName, payload: Dictionary) -> String:
 		if result in ["BLOCK", "PERFECT_GUARD"]: return "guard_hit"
 		var action := String(payload.get("action_id", ""))
 		if action == "ultimate": return "ultimate_hit"
-		if action == "attack_special": return "special_hit"
+		if action == "attack_special" or int(payload.get("power", 1)) >= 4: return "special_hit"
 		return "hit_heavy" if action == "attack_heavy" else "hit_light"
 	if event_id == &"attack_started":
 		var action := String(payload.get("action_id", ""))

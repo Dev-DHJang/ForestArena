@@ -108,6 +108,15 @@ func _run() -> void:
 	var hit_state := await _wait_state(host, func(state: Dictionary) -> bool: return int(_fighter(state, "lan_guest").hitstun_ticks) > 0, "equipment_hit")
 	var hit_guest := _fighter(hit_state, "lan_guest")
 	_require(int(hit_guest.hitstun_ticks) <= 30 and float(hit_guest["current_hp"]) == guest_hp, "LAN yo-yo stuns without HP damage")
+	var host_contact := await _wait_equipment_contact(host)
+	var guest_contact := await _wait_equipment_contact(guest)
+	_require(host_contact == guest_contact and host_contact.get("result") == "HIT", "same contact payload on both clients")
+	_require(host_contact.has("point") and host_contact.direction.x < 0 and int(host_contact.stun_ticks) == 30, "authoritative contact and inward reaction")
+	_require(int(hit_state.event_seq) >= int(host_contact.event_seq) and hit_state.epoch == host_contact.epoch, "resume cursor covers the contact")
+	var pulled := await _wait_state(host, func(state: Dictionary) -> bool:
+		return int(_fighter(state, "lan_guest").pull_ticks_remaining) == 0 and state.tick > hit_state.tick + 18, "pull_finished")
+	var gap := float(_fighter(pulled, "lan_guest").position.x) - float(_fighter(pulled, "lan_host").position.x)
+	_require(absf(gap - 64.0) < 0.5, "LAN pull stops at 64px")
 	_send(host, {"type": "input", "seq": 5, "action_id": "use_equipment", "direction": CombatIntent.Direction.RIGHT, "edge": CombatIntent.Edge.HOLD})
 	_require((await _wait_message(host, "error")).code == "invalid_input", "equipment hold input rejected")
 	_send(host, {"type": "input", "seq": 6, "action_id": "use_equipment", "direction": CombatIntent.Direction.RIGHT, "edge": CombatIntent.Edge.PRESS})
@@ -223,6 +232,17 @@ func _send(client: Dictionary, message: Dictionary) -> void:
 func _send_raw(client: Dictionary, message: Dictionary) -> void:
 	var client_peer: WebSocketMultiplayerPeer = client.peer
 	_require(client_peer.put_packet(JSON.stringify(message).to_utf8_buffer()) == OK, "websocket_send")
+
+
+func _wait_equipment_contact(client: Dictionary) -> Dictionary:
+	var deadline := Time.get_ticks_msec() + TIMEOUT_MSEC
+	while Time.get_ticks_msec() < deadline:
+		for message: Dictionary in client.queue:
+			if message.get("event_id") == "hit_resolved" and message.payload.get("action_id") == "use_equipment":
+				return message.payload
+		await get_tree().process_frame
+	_require(false, "equipment contact event")
+	return {}
 
 
 func _wait_message(client: Dictionary, type: String, timeout_msec := TIMEOUT_MSEC) -> Dictionary:

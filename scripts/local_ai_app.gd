@@ -680,6 +680,7 @@ func _show_lan_leave_confirm() -> void:
 
 func _on_lan_snapshot(snapshot: Dictionary) -> void:
 	if match_controller == null or not is_instance_valid(match_scene): return
+	if not match_controller.accept_remote_message(snapshot, true): return
 	for fighter_value: Variant in snapshot.get("fighters", []):
 		if not fighter_value is Dictionary: continue
 		var fighter := match_controller.call("_fighter_by_id", StringName(fighter_value.get("id", ""))) as FighterController
@@ -688,7 +689,8 @@ func _on_lan_snapshot(snapshot: Dictionary) -> void:
 
 
 func _on_lan_presentation_event(event_id: StringName, payload: Dictionary) -> void:
-	if match_controller != null: match_controller.presentation_event.emit(event_id, payload)
+	if match_controller != null and match_controller.accept_remote_message(payload, false):
+		match_controller.presentation_event.emit(event_id, payload)
 
 
 func _on_lan_match_finished(result: Dictionary) -> void:
