@@ -306,6 +306,25 @@
       "godot": true
     },
     {
+      "id": "combat_lab_roster",
+      "command": [
+        "godot",
+        "--headless",
+        "--fixed-fps",
+        "60",
+        "--path",
+        ".",
+        "--script",
+        "res://tests/combat_lab_roster.gd"
+      ],
+      "suites": [
+        "combat",
+        "presentation",
+        "battle-ui"
+      ],
+      "godot": true
+    },
+    {
       "id": "two_fighter_combat_boundaries",
       "command": [
         "godot",
