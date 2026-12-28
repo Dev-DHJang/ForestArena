@@ -48,8 +48,9 @@ func _run() -> void:
 	else:
 		for reason in failures: push_error(reason)
 	root.get_node("ForestArenaAudio").shutdown()
-	await process_frame
-	await process_frame
+	# Returning to the lobby switches both streams. Allow the audio thread
+	# to release them even when headless frames run faster than the mixer.
+	await create_timer(0.15).timeout
 	quit(0 if failures.is_empty() else 1)
 
 func _test_special(style: int, alt: bool) -> void:
