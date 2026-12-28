@@ -88,7 +88,7 @@ func _test_doubled_times() -> void:
 
 func _test_buffer_boundaries() -> void:
 	for id: StringName in [&"ja-hyun", &"nabi"]:
-		for phase: Array in [[FighterController.State.ATTACK_STARTUP, 0], [FighterController.State.ATTACK_STARTUP, 7], [FighterController.State.ATTACK_ACTIVE, 0], [FighterController.State.ATTACK_ACTIVE, 3], [FighterController.State.ATTACK_RECOVERY, 0], [FighterController.State.ATTACK_RECOVERY, 17]]:
+		for phase: Array in [[FighterController.State.ATTACK_STARTUP, 0], [FighterController.State.ATTACK_STARTUP, 5], [FighterController.State.ATTACK_ACTIVE, 0], [FighterController.State.ATTACK_ACTIVE, 3], [FighterController.State.ATTACK_RECOVERY, 0], [FighterController.State.ATTACK_RECOVERY, 9]]:
 			setup(id)
 			var fighter := controller.player
 			fighter.consume_intent(intent(fighter, &"attack_light"), controller.rules)
@@ -194,14 +194,14 @@ func _test_falling_elimination() -> void:
 	visual.sync_visual(0.01)
 	check(fighter.ring_out_hidden and fighter.ring_out_pending_ticks == 60 and not visual.sprite.visible and fighter.stocks == 3, "hidden line starts full 60-tick delay and hides existing fall motion")
 	var count := ring_events
-	fighter.runtime_state.special_cooldown_ticks = 100
+	fighter.runtime_state.special_gauge = 7
 	for ignored: int in 59:
 		fighter.step_tick(controller.rules)
 		controller.call("_resolve_ring_outs")
 	check(fighter.stocks == 3 and fighter.ring_out_pending_ticks == 1, "no loss or result before tick60")
 	fighter.step_tick(controller.rules)
 	controller.call("_resolve_ring_outs")
-	check(fighter.runtime_state.special_cooldown_ticks == 40, "falling delay keeps the ordinary cooldown clock running")
+	check(fighter.runtime_state.special_gauge == 7, "falling delay does not recharge gauges")
 	check(fighter.stocks == 2 and fighter.state == FighterController.State.RING_OUT and ring_events == count + 1, "tick60 confirms exactly one stock and event")
 	controller.call("_resolve_ring_outs")
 	check(fighter.stocks == 2 and ring_events == count + 1, "confirmed loss cannot repeat")
@@ -233,8 +233,8 @@ func _test_snapshot_geometry() -> void:
 	fighter.state = FighterController.State.ATTACK_ACTIVE
 	fighter.attack_phase_tick = 5
 	var geometry := fighter.get_debug_geometry()
-	check(geometry.hitboxes.size() == 3, "all three authored barrage areas are included")
-	for index: int in 3:
+	check(geometry.hitboxes.size() == preload("res://scripts/scarf_sweep_geometry.gd").BANDS, "all swept barrage bands are included")
+	for index: int in geometry.hitboxes.size():
 		check(geometry.hitboxes[index] == FighterController._debug_rect(fighter.attack_hit_windows()[0].boxes[index]), "debug geometry uses actual mirrored resolver box")
 	var transmitted := controller.network_snapshot().fighters[0] as Dictionary
 	var remote := controller.training_dummy

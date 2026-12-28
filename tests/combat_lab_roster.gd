@@ -22,6 +22,7 @@ func _run() -> void:
 	audio.shutdown()
 	await _picker()
 	await _manual()
+	await _repeat_specials()
 	await _replay()
 	await _library()
 	lab.queue_free()
@@ -87,6 +88,33 @@ func _manual() -> void:
 		lab._pending_actions.append(&"attack_special")
 		for i: int in 9: lab.advance()
 		check(lab.sim.player.active_attack == lab.sim.player.attacks[slot],"shortcut slot %d"%slot)
+
+func _repeat_specials() -> void:
+	# A demonstration must keep looping after two casts, even though real
+	# fighters now need basic attacks to replenish their special gauges.
+	for roster: bool in [false, true]:
+		if roster:
+			lab.select_input(0,5,13,true)
+		else:
+			lab.sheet = null
+			lab.style = 0
+			lab.routine = 0
+			lab.demo = true
+			lab.reset_session()
+		await physics_frame
+		for i: int in 694: lab.advance()
+		check(lab.sim.puppet.activation_serial == 3, "third puppet special in demo, roster %s" % roster)
+		check(lab.touch.special_uses_gauge and lab.sim.player.uses_special_gauge(), "human opponent retains match gauges")
+	lab.select_input(0,5,13,false)
+	await physics_frame
+	lab.advance()
+	lab._pending_actions.append(&"attack_special")
+	for i: int in 3: lab.advance()
+	check(not lab.touch.special_uses_gauge and lab.sim.player.runtime_state.special_cooldown_ticks > 290, "puppet uses five-second cooldown")
+	check(lab.panel.buttons.quick4.disabled and lab.touch._is_action_unready(&"attack_special"), "puppet button and shortcut share cooldown")
+	check(not lab.touch._charge_bars[&"attack_special"].visible, "no stock gauge for timed puppet")
+	for i: int in 303: lab.advance()
+	check(not lab.panel.buttons.quick4.disabled and not lab.touch._is_action_unready(&"attack_special"), "both controls ready together")
 
 func _replay() -> void:
 	for sample: Array in [[0,5,13],[32,5,13],[3,4,13],[8,4,13],[54,8,7]]:

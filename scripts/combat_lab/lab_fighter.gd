@@ -6,6 +6,10 @@ var sheet: Sheet
 var _jump_delay := 0
 var _shortcut := -1
 
+# The training puppet repeats demonstrations, including its charge skill.
+func uses_special_gauge() -> bool:
+	return false
+
 func consume_intent(intent: CombatIntent, rules: CombatRules) -> void:
 	if sheet != null and String(intent.action_id).begins_with("study_"):
 		_shortcut = int(String(intent.action_id).trim_prefix("study_"))

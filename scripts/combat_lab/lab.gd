@@ -136,11 +136,13 @@ func reset_session(playback := false) -> void:
 	sim.player = partner if demo else puppet
 	sim.training_dummy = puppet if demo else partner
 	sim.rules = RULES.duplicate(true)
+	sim.rules.special_cooldown_ticks = 300
 	sim.stage_data = $Stage.stage_data
 	sim.configure_profiles_on_ready = false
 	_arena.add_child(sim)
 	sim.set_physics_process(false)
 	sim.configure_lab(puppet, partner, style, alternate)
+	touch.special_uses_gauge = sim.player.uses_special_gauge()
 	_bot = LocalAICommandSource.new(partner.fighter_id, 7301, {"simplified_combat":true})
 	$Arena.baseline_flash = true
 	$Arena.play_combat_event(&"reset", {})

@@ -10,7 +10,12 @@ static func resolve(context: HitContext, rules: CombatRules) -> HitResult:
 		return result
 	var attack := context.attack
 	var defender := context.defender
-	if (defender.wakeup_protection_ticks > 0 or defender.landing_down_ticks > 0) and not attack.ignore_armor_and_immunity:
+	# Grounded down is a complete protected reaction, not a new combo target.
+	# Airborne launch/tumble remains hittable until actual landing.
+	if rules.simplified_combat and (defender.landing_down_ticks > 0 or (defender.state == FighterController.State.KNOCK_DOWN and defender.is_on_floor())):
+		result.type = HitResult.Type.IMMUNE
+		return result
+	if defender.wakeup_protection_ticks > 0 and not attack.ignore_armor_and_immunity:
 		result.type = HitResult.Type.IMMUNE
 		return result
 	var light := rules.simplified_combat and attack.action_id == &"attack_light" and attack.activation_context == AttackData.ActivationContext.GROUND and defender.is_on_floor()
@@ -48,6 +53,12 @@ static func resolve(context: HitContext, rules: CombatRules) -> HitResult:
 		return result
 	var direction := _launch_direction(context)
 	var speed := CombatMath.knockback_speed(attack, defender._stats().weight)
+	# Preserve the middle strike's push inside the shared light range. At the
+	# edge, limit its stopping distance so the next punch can still connect.
+	if light and not attack.is_finisher and attack.hit_windows.is_empty() and is_zero_approx(direction.y):
+		var reach := attack.hitbox_offset.x + attack.hitbox_size.x * 0.5 + defender.get_hurtbox_rect().size.x * 0.5
+		var margin := reach - absf(context.target_position.x - context.source_position.x)
+		speed = minf(speed, sqrt(2.0 * rules.ground_deceleration * maxf(0.0, margin - 1.0)))
 	result.type = HitResult.Type.HIT
 	result.damage = attack.damage
 	result.knockback = Vector2.ZERO if _has_rule(defender.runtime_profile, CombatRuleData.Kind.IMMUNE_KNOCKBACK, attack.tags) else direction * speed
@@ -57,6 +68,8 @@ static func resolve(context: HitContext, rules: CombatRules) -> HitResult:
 	var reaction: int = attack.hit_reaction
 	if _has_rule(defender.runtime_profile, CombatRuleData.Kind.IMMUNE_KNOCKDOWN, attack.tags) and reaction in [AttackData.HitReaction.KNOCK_DOWN, AttackData.HitReaction.SLAM, AttackData.HitReaction.CRUMPLE]:
 		reaction = AttackData.HitReaction.NORMAL_HIT
+	if rules.simplified_combat and reaction == AttackData.HitReaction.KNOCK_DOWN and defender.is_on_floor():
+		result.hitstun_ticks = rules.landing_down_ticks
 	result.reaction = AttackData.HitReaction.keys()[reaction]
 	defender.apply_hit(attack, result.knockback, result.hitstun_ticks, rules, reaction)
 	if light and not attack.is_finisher and defender.state == FighterController.State.HITSTUN:
