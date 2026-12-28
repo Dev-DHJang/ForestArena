@@ -8,11 +8,15 @@ const FighterScene := preload("res://scenes/fighters/ja_hyun_fighter.tscn")
 const Presentation := preload("res://scripts/local_fighter_presentation.gd")
 const PuppetVisual := preload("res://scripts/combat_lab/wooden_dummy.gd")
 const RULES := preload("res://assets/combat/two_fighter_combat_rules.tres")
+const Roster := preload("res://scripts/combat_lab/roster.gd")
+const StudyMatch := preload("res://scripts/combat_lab/roster_match.gd")
+const SHORTCUTS := [KEY_U,KEY_I,KEY_O,KEY_H,KEY_N,KEY_M]
 const ACTIONS := [&"jump", &"attack_light", &"attack_heavy", &"attack_special"]
 const PARTNERS := [&"ja-hyun", &"nabi"]
 const BEHAVIOR := ["정지", "방어", "점프", "AI"]
 const ROUTINES := ["특수", "약 연계", "강", "공중 약", "공중 강"]
 const MAX_TICKS := 60 * 180
+var sheet: Roster
 var settings := {}
 var controls := {}
 var embedded := false
@@ -60,7 +64,20 @@ func _ready() -> void:
 	reset_session()
 	ForestArenaAudio.set_context("match")
 
+func select_input(who: int, cells: int, slot: int, opponent: bool) -> void:
+	sheet = Roster.new(who,cells,slot)
+	demo = opponent
+	style = int(sheet.chosen().set)-1
+	alternate = slot == Roster.SPECIAL_B
+	routine = 0
+	reset_session()
+
+func shortcut(offset: int) -> void:
+	if sheet != null and not demo and not replay and not panel.choosing:
+		_pending_actions.append(StringName("study_%d" % (8+offset)))
+
 func _practice_gap() -> float:
+	if sheet != null: return sheet.practice_gap()
 	if demo and routine != 0: return 80
 	match style:
 		Moves.Style.RUSH, Moves.Style.REACH: return 186
@@ -97,12 +114,13 @@ func reset_session(playback := false) -> void:
 		_arena.queue_free()
 	_arena = Node2D.new()
 	add_child(_arena)
-	var training := Moves.profile(style, alternate)
+	var training := sheet.profile() if sheet != null else Moves.profile(style, alternate)
 	var data := CharacterData.new()
 	data.character_id = training.character_id
 	data.base_stats = training.stats
 	data.base_move_set = training.move_set
 	var puppet := _fighter(training, not demo, data)
+	puppet.set("sheet",sheet)
 	var selection := LoadoutSelection.new()
 	selection.character_id = PARTNERS[partner_index]
 	var profile := LoadoutBuilder.build(selection, _catalog.combat).profile
@@ -114,7 +132,7 @@ func reset_session(playback := false) -> void:
 	partner_visual = Presentation.new()
 	partner.add_child(partner_visual)
 	partner_visual.set_process(false)
-	sim = Controller.new()
+	sim = StudyMatch.new() if sheet != null else Controller.new()
 	sim.player = partner if demo else puppet
 	sim.training_dummy = puppet if demo else partner
 	sim.rules = RULES.duplicate(true)
@@ -167,12 +185,18 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE: back()
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
+		if sheet != null:
+			if event.keycode in SHORTCUTS: shortcut(SHORTCUTS.find(event.keycode))
+			if event.keycode in [KEY_BRACKETLEFT,KEY_BRACKETRIGHT]:
+				var delta := 1 if event.keycode == KEY_BRACKETRIGHT else -1
+				select_input(sheet.index,sheet.size,posmod(sheet.focus+delta,14),demo)
 		match event.keycode:
 			KEY_ESCAPE: back()
 			KEY_R: reset_session()
 			KEY_P: pause(not stopped)
 			KEY_PERIOD: step_once()
 	if not replay:
+		if event is InputEventScreenTouch and event.pressed and panel.over_shortcut(event.position): return
 		touch.handle_pointer_event(event)
 
 func _notification(what: int) -> void:
@@ -244,6 +268,21 @@ func _demo_commands(commands: Array[CombatIntent], t: int) -> void:
 	var puppet := sim.puppet
 	var dx := sim.partner.position.x - puppet.position.x
 	var dir := CombatIntent.Direction.RIGHT if dx > 0 else CombatIntent.Direction.LEFT
+	if sheet != null:
+		# A facing direction on the shortcut never substitutes a side attack.
+		var m := sheet.chosen()
+		var cycle := 330 if sheet.focus >= 12 else maxi(140,80 + int(m.count*m.gap))
+		var beat := (t-1) % cycle
+		var step := dir if absf(dx) > sheet.practice_gap()+6 else CombatIntent.Direction.NEUTRAL
+		if puppet.active_attack == null:
+			commands.append(CombatIntent.new(t,&"rival",&"move",step))
+		if beat == 23:
+			commands.append(CombatIntent.new(t,&"rival",&"attack_special",dir))
+		# Supply a test jab only for an idle viewer. Manual movement still lets a parry miss.
+		if m.kind == "counter" and beat == 24 + puppet.attacks[sheet.focus].startup_ticks:
+			if commands.all(func(c: CombatIntent) -> bool: return c.fighter_id != &"player") and sim.partner.state == FighterController.State.IDLE:
+				commands.append(CombatIntent.new(t,&"player",&"attack_light",CombatIntent.Direction.LEFT if dx > 0 else CombatIntent.Direction.RIGHT))
+		return
 	var phase := (t - 1) % (330 if routine == 0 else 132)
 	var step_dir := dir if absf(dx) > _practice_gap() - 2 else CombatIntent.Direction.NEUTRAL
 	commands.append(CombatIntent.new(t, &"rival", &"move", step_dir))
@@ -273,6 +312,9 @@ func advance() -> void:
 	$Arena._process(1.0 / 60.0)
 	$Effects.advance()
 	sim.step_fixed_tick(false)
+	if sheet != null:
+		puppet_visual.set_index = sim.style
+		puppet_visual.modulate.a = 0.30 if sim.hidden_left > 0 else 1.0
 	puppet_visual.advance_visual()
 	partner_visual.sync_visual(1.0 / 60.0)
 	_frame_fighters()
@@ -292,5 +334,12 @@ func _frame_fighters() -> void:
 	$Camera.position = Vector2(clampf(mid.x, sim.player.position.x - half, sim.player.position.x + half), minf(490, mid.y - 40 - 50 / zoom))
 
 func _refresh() -> void:
-	touch.update_snapshot(sim.snapshot())
+	var display := sim.snapshot()
+	if sheet != null and not demo and sheet.focus < Roster.SPECIAL_A:
+		# The highlighted shortcut is a normal move. Only the two finishers share cooldown.
+		for fighter: Dictionary in display.fighters:
+			if fighter.id == "player":
+				fighter.special_cooldown_ticks = 0
+				if sheet.focus in [6,7]: fighter.on_floor = true
+	touch.update_snapshot(display)
 	panel.refresh()

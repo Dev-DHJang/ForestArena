@@ -88,6 +88,7 @@ func _draw() -> void:
 	for e: Dictionary in sparks: _spark(e)
 
 func _field(item: Dictionary) -> void:
+	if item.kind == "seed" and item.age <= item.delay: return
 	var p: Vector2 = item.p
 	match item.kind:
 		"root":
@@ -117,7 +118,9 @@ func _attack(f: FighterController) -> void:
 	var side := f.locked_facing
 	var a := f.active_attack
 	var phase := (f.attack_phase_tick + 1.0) / a.active_ticks
-	if a.action_id == &"attack_special":
+	var study: Dictionary = a.get_meta("study",{})
+	if not study.is_empty() and _study_fx(f,study,pivot,phase): return
+	if a.action_id == &"attack_special" or not study.is_empty():
 		match sim.style:
 			S.REACH:
 				var tip := pivot + Vector2(side*235,0)
@@ -138,9 +141,12 @@ func _attack(f: FighterController) -> void:
 				draw_line(pivot-Vector2(10,0),pivot+Vector2(10,0),MINT,5)
 				draw_line(pivot-Vector2(0,10),pivot+Vector2(0,10),MINT,5)
 				return
-	if not enhanced or reduced or f.get("detached_special") and a.action_id == &"attack_special": return
+	if not enhanced or reduced or (study.is_empty() and f.get("detached_special") and a.action_id == &"attack_special"): return
 	var angle := (phase-0.5)*1.35
-	if sim.style == S.FLURRY and a.hit_windows.size() > 1:
+	if not study.is_empty() and a.hit_windows.size() > 1:
+		angle = cos(f.attack_phase_tick * PI / study.gap) * 0.68
+		if a.is_launcher: angle -= 1.0 * smoothstep(0.8,1.0,phase)
+	elif sim.style == S.FLURRY and a.hit_windows.size() > 1:
 		# Each six-tick beat sweeps the other way. The last uppercut rises.
 		angle = sin((f.attack_phase_tick + 3) * PI / 6.0) * 0.54
 		if a.is_launcher: angle -= 1.16 * smoothstep(0.8, 1.0, phase)
@@ -152,3 +158,47 @@ func _attack(f: FighterController) -> void:
 
 func _spark(e: Dictionary) -> void:
 	Impact.draw_spark(self, e, reduced)
+
+
+func _study_fx(f: FighterController, m: Dictionary, pivot: Vector2, phase: float) -> bool:
+	var axis := Vector2(f.locked_facing,0)
+	var a := f.active_attack
+	var end := pivot + axis * (a.hitbox_offset.x + a.hitbox_size.x*0.5)
+	var accent := Color("86ecff")
+	match m.kind:
+		"beam","bolt","time","bind":
+			var start := pivot + axis*36
+			if m.kind == "bolt":
+				end = f.position + axis * a.hitbox_offset.x
+				start = end - Vector2(0,230)
+			elif m.kind in ["time","bind"]:
+				accent = Color("ff9bca")
+			draw_line(start,end,TEAL,9,true)
+			draw_line(start,end,accent,6,true)
+			draw_line(start,end,Color.WHITE,2,true)
+			if enhanced and not reduced:
+				for i: int in 5:
+					var p := start.lerp(end,fmod(i*0.2+phase,1.0))
+					draw_circle(p,7+sin(phase*PI)*5,accent,false,2,true)
+		"heal","boost","charge","vanish","evade","leap":
+			var center := f.position-Vector2(0,116)
+			if m.kind == "heal":
+				draw_circle(center,14,TEAL)
+				draw_line(center-Vector2(8,0),center+Vector2(8,0),MINT,5)
+				draw_line(center-Vector2(0,8),center+Vector2(0,8),MINT,5)
+			elif m.kind == "charge":
+				draw_arc(center,14,-PI/2,TAU*phase-PI/2,24,GOLD,4,true)
+			elif m.kind == "boost":
+				draw_polyline(PackedVector2Array([center+Vector2(-10,8),center-Vector2(0,4),center+Vector2(10,8)]),GOLD,4,true)
+			if enhanced and not reduced:
+				draw_arc(pivot,49,phase*TAU,phase*TAU+PI*1.55,36,MINT,3,true)
+		"shot","seek","root":
+			pass # Separate field markers remain visible even in reduced mode.
+		"rush":
+			if enhanced and not reduced:
+				for i: int in 5:
+					var origin := pivot + Vector2(0,9*i-18) - axis*31
+					draw_line(origin,origin-axis*(30+12*(i%3)),Color(GOLD,1-phase),2,true)
+			return false
+		_: return false
+	return true

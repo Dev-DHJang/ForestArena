@@ -191,6 +191,29 @@ static func _attack(fighter: FighterController, kit: int, idle: Pose) -> Pose:
 						Vector2(25, -24) if alt else Vector2(12, 11))
 				Style.BIND:
 					hit = Pose.new(-3, -32, 0.14, Vector2(15, 2) if alt else Vector2(-25, -7), Vector2(39, 6))
+	if attack.has_meta("study"):
+		var m: Dictionary = attack.get_meta("study")
+		if m.kind in ["shot","beam","time","bind","bolt"]:
+			ready = Pose.new(-9,-30,-0.2,Vector2(-29,7),Vector2(-9,-5))
+			hit = Pose.new(3,-32,0.12,Vector2(35,11),Vector2(48,0))
+			if m.kind == "bolt":
+				hit.front = Vector2(25,-30)
+				hit.rear = Vector2(-29,-26)
+		elif m.kind == "evade":
+			hit = Pose.new(-7,-29,-0.42,Vector2(-27,12),Vector2(27,-13))
+		elif m.kind == "leap":
+			hit = Pose.new(0,-34,0.1,Vector2(-27,10),Vector2(25,-27),Vector2(-22,-19),Vector2(14,-29))
+		elif m.kind in ["heal","charge","boost"] and (m.hint.contains("낮") or m.hint.contains("잠든") or m.hint.contains("엎드")):
+			hit = Pose.new(2,-17,0.85,Vector2(8,23),Vector2(35,21),Vector2(-24,-7),Vector2(20,-7))
+		if m.kick:
+			hit.lead_ankle = Vector2(43,-61 if m.up else (-11 if m.down else -42))
+		elif m.count > 1 and m.kind in ["punch","rush","rise","smash"] and t < 1:
+			var beat := cos(active_tick*PI/m.gap)
+			hit.front = Vector2(23+beat*25,5-beat*9)
+			hit.rear = Vector2(11-beat*28,-10+beat*7)
+		if m.air and not m.kick and not fighter.is_on_floor():
+			hit.back_ankle = Vector2(-22,-16)
+			hit.lead_ankle = Vector2(18,-23)
 	match phase:
 		S.ATTACK_STARTUP:
 			var prep := idle.blend(ready, smoothstep(0, attack.startup_ticks * 0.7, elapsed))

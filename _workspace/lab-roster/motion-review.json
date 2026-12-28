@@ -1,0 +1,26 @@
+{
+  "scope": "개발용 관절 인형의 전투 단계별 표시와 시범 영상 표본",
+  "inputs": "00_request.md, 02_combat.md, 02_ui.md",
+  "evidence": "03_qa_r02.md",
+  "sha256": {
+    "scripts/combat_lab/lab.gd": "73ccb762a81ba207c55d083321571e03d0840bd388ce2fb121b8af3a86997bf7",
+    "scripts/combat_lab/lab_effects.gd": "28bffdb649d8d808ee90be70815b621d755820df53b00640ed2c9281aaceb17b",
+    "scripts/combat_lab/lab_fighter.gd": "1c3ff5bf05f17a8b05d71b0f151d971b841c177396dd7696b09504796fa7352d",
+    "scripts/combat_lab/lab_match.gd": "a75fd2ffa6eaa00ad3b98d18e2ff9e3c663f9a7e442c538144f328cb932b8877",
+    "scripts/combat_lab/lab_moves.gd": "36631cbe10b734ac453d97f3769cc044d92773c71532c9fad667fefb91ecc36b",
+    "scripts/combat_lab/lab_panel.gd": "92f90a558419932a5371f31a548a881fd1cf9ba138a48716ebed51ca01c6eeed",
+    "scripts/combat_lab/puppet_pose.gd": "7966e58905e55fd9feaa4bf18873fc0491f23a3b2aa752c616d792c0784c5fc6",
+    "scripts/combat_lab/roster.gd": "4d5086e49a4cc478901f1e865b6c3d2e92516dde609051bc142a16bd28368b07",
+    "scripts/combat_lab/roster_match.gd": "5f5dd3727a6a86a990a27c2c03386814f0e6e72a0bd2cbdb1e419ecb51b71048",
+    "scripts/combat_lab/roster_picker.gd": "577a6f43441f59b39b4d217bb72af54f98e232731c44dba9e4a64a2b16ad0e45",
+    "scripts/combat_lab/wooden_dummy.gd": "a95a005db2d86eb8cf075165c15de0b0e734c9254dd74c8397a93e9f121d3f02",
+    "scripts/combat_lab/lab_roster.json": "f3b0fa0e7c2bd1b3d130c01d0d87c28e6a8c7612d08897911a984a1691a4363d",
+    "build/lab-roster/final.mp4": "e3ae655ef265293ccfe18b48eb53bd9a32d5027172bf239df1d72a9be86bcfb7"
+  },
+  "samples": [
+    "0–5초 인형 선택과 추적체의 분리·도달",
+    "5–10초 직접 조작과 수평 광선·피격점",
+    "10–16초 칸 변경과 하향 타격의 준비·접촉·회복",
+    "16–18.67초 반격 대기·돌려치기·봉쇄 표시"
+  ]
+}

@@ -2,6 +2,7 @@
 """개발용 전투 실험장의 기술 조사표와 색인을 오프라인에서 대조한다."""
 
 import argparse
+import json
 import re
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -72,7 +73,41 @@ def check_forms(title, tables, forms, action):
     return cells
 
 
+def check_film(row, title, tables, forms, action):
+    """Compare the runtime catalogue with the survey, independently of the film exporter."""
+    require(row["id"] + " " + row["name"] == title, f"{title} 실험장 인물 불일치")
+    expected = []
+    for i, _ in enumerate(forms):
+        base, extra = tables[2*i:2*i+2]
+        form = "공통" if len(forms) == 1 else base[0][0].split(" · ")[1] + "칸"
+        for direction, weak, strong in base[1:]:
+            expected.extend([(direction + " 약", form, weak), (direction + " 강", form, strong)])
+        expected.extend((name, form, cell) for name, cell in zip(("교체 공격", "가드 붕괴", "터치 공격"), extra[1]))
+        desc = action.split("**")[-1].strip()
+        if len(forms) > 1:
+            desc = re.sub(r"^\d+(?:–\d+)?칸 ", "", desc.split(", ")[i])
+        expected.append(("특수행동", form, desc))
+    for size, a, b in tables[-1][1:]:
+        for suffix, cell in zip("AB", (a, b)):
+            expected.append((f"{size}칸 필살기 {suffix}", size+"칸", cell))
+    require(len(row["moves"]) == len(expected), f"{title} 실험장 입력 개수 불일치")
+    for n, ((label, form, text), m) in enumerate(zip(expected, row["moves"]), 1):
+        tag = f"{title} {n}번 {label}"
+        require((m["no"],m["label"],m["form"]) == (n,label,form), tag+" 형태와 입력 불일치")
+        require(1 <= m["set"] <= 12 and m["count"] >= 0 and m["gap"] > 0 and m["impact"] > 0, tag+" 동작 오류")
+        if "필살기" in label:
+            require(text == f"{m['hint']} · {m['hits']} 〔{m['set']:02}〕", tag+" 필살기 불일치")
+        elif label == "특수행동":
+            require(m["hint"] == text, tag+" 특수행동 불일치")
+        else:
+            require(text in [m["hits"], m["hits"]+" "+m["hint"]], tag+" 기술 특징 불일치")
+        if m["hits"].isdecimal():
+            require(int(m["hits"]) == m["count"], tag+" 고정 타수 불일치")
+
+
 def verify(root):
+    roster = json.loads((root/"scripts/combat_lab/lab_roster.json").read_text(encoding="utf-8"))
+    require(len(roster) == 56, "실험장 캐릭터 수 불일치")
     directory = root / "docs/gameplay/combat-lab-survey"
     index = (directory / "README.md").read_text(encoding="utf-8")
     names, sources = set(), set()
@@ -107,6 +142,8 @@ def verify(root):
             expected = [str(n) for n in range(first, last + 1)]
             require(special[0] == ["칸", "필살기 A", "필살기 B"] and [r[0] for r in special[1:]] == expected,
                     f"{title} 칸별 필살기 A·B 누락 — {expected}")
+            require(roster[number-1]["kit"] == code, title+" 대표 세트 불일치")
+            check_film(roster[number-1], title, tables, forms, action[0])
             sizes.update(expected)
             for size, a, b in special[1:]:
                 for cell in (a, b):

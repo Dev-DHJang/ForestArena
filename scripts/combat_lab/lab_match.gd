@@ -59,6 +59,12 @@ func _resolve_hits() -> void:
 	if slow_left == 0:
 		partner.runtime_profile.stats.ground_speed = _normal_speed.x
 		partner.runtime_profile.stats.air_speed = _normal_speed.y
+	_drive_move()
+	super._resolve_hits()
+	for item: Dictionary in fields.duplicate():
+		_advance_field(item)
+
+func _drive_move() -> void:
 	if _special_active():
 		if puppet.attack_phase_tick == 0:
 			countered = false
@@ -70,9 +76,6 @@ func _resolve_hits() -> void:
 			if absf(partner.position.y - puppet.position.y) < 76:
 				step.x = puppet.locked_facing * clampf(gap, 0, 16)
 			puppet.move_and_collide(step)
-	super._resolve_hits()
-	for item: Dictionary in fields.duplicate():
-		_advance_field(item)
 
 func _activate() -> void:
 	match style:
@@ -132,15 +135,17 @@ func _advance_field(item: Dictionary) -> void:
 	if phase >= life or (item.spent and item.kind not in ["ring", "root"]):
 		fields.erase(item)
 
+func _return_strike(attack: AttackData) -> void:
+	var reply := HitContext.new(tick, puppet, partner, attack)
+	reply.source_facing = 1 if partner.position.x >= puppet.position.x else -1
+	reply.source_position = puppet.position
+	reply.target_position = partner.position
+	_resolve_contact(reply, partner.get_hurtbox_rect())
+
 func _resolve_contact(ctx: HitContext, overlap: Rect2) -> HitResult:
 	if ctx.defender == puppet and style == S.COUNTER and _special_active() and not countered:
 		countered = true
-		var reply := HitContext.new(tick, puppet, partner, puppet.active_attack)
-		reply.source_facing = 1 if partner.position.x >= puppet.position.x else -1
-		reply.source_position = puppet.position
-		reply.target_position = partner.position
-		# On a successful parry the return strike connects at the original attacker's body.
-		_resolve_contact(reply, partner.get_hurtbox_rect())
+		_return_strike(puppet.active_attack)
 		last_outcome = "반격 성공"
 		var avoided := HitResult.new()
 		avoided.type = HitResult.Type.IMMUNE
@@ -170,8 +175,8 @@ func _resolve_contact(ctx: HitContext, overlap: Rect2) -> HitResult:
 		last_hit = tick
 		last_outcome = "적중 %.0f" % result.damage
 		if ctx.attacker == puppet and attack.action_id == &"attack_special":
-			if style == S.RUSH: _rush_stopped = true
-			if style == S.BIND:
+			if style == S.RUSH and not attack.has_meta("study"): _rush_stopped = true
+			if style == S.BIND and not attack.has_meta("study"):
 				if alternate: seal_left = 120
 				else:
 					slow_left = 120

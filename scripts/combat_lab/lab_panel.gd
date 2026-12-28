@@ -1,6 +1,7 @@
 extends Control
 ## Navigation lives above the touch controls. The picker pauses both fighters.
 const Moves := preload("res://scripts/combat_lab/lab_moves.gd")
+const Picker := preload("res://scripts/combat_lab/roster_picker.gd")
 const Style := preload("res://scripts/premium_menu/premium_menu_theme.gd")
 const INK := Color("102b30")
 const MINT := Color("7ce8c8")
@@ -25,7 +26,7 @@ func setup(owner_lab: Node) -> void:
 	get_viewport().size_changed.connect(_fit)
 	_fit()
 	_plate(self, Rect2(12,10,1256,112), Color("102629f9"), 15)
-	_label(self, "전투 실험장", Rect2(20,16,160,44), 21, HONEY)
+	_button(self, "roster", "캐릭터 56명", Rect2(22,18,150,44), _open_roster)
 	_button(self, "set", "", Rect2(180,18,200,44), _open_picker)
 	_button(self, "alt", "", Rect2(388,18,260,44), _change.bind("alt"))
 	_button(self, "mode", "", Rect2(672,18,160,44), _change.bind("mode"))
@@ -56,6 +57,24 @@ func setup(owner_lab: Node) -> void:
 	_stats = _label(self,"",Rect2(354,131,572,46),17,Color.WHITE)
 	_plate(self, Rect2(390,646,500,54), Color("102629ec"), 14)
 	_hint = _label(self,"",Rect2(397,646,486,54),17,HONEY)
+
+	for i: int in 6:
+		var title: String = ["교체","붕괴","터치","행동","필살A","필살B"][i]
+		_button(self,"quick%d"%i,title,Rect2(394+83*i,586,77,48),lab.shortcut.bind(i)).hide()
+		fit_text(buttons["quick%d"%i],54,16)
+
+func over_shortcut(point: Vector2) -> bool:
+	for i: int in 6:
+		var b: Button = buttons["quick%d"%i]
+		if b.visible and b.get_global_rect().has_point(point): return true
+	return false
+
+func fit_text(label: Control, width: float, pt: int) -> void:
+	var font := label.get_theme_font("font")
+	var size_pt := roundi(pt*_scale)
+	var w := font.get_string_size(label.get("text"),HORIZONTAL_ALIGNMENT_LEFT,-1,size_pt).x
+	if w > width: size_pt = maxi(12,floori(size_pt*width/w))
+	if label.get_theme_font_size("font_size") != size_pt: label.add_theme_font_size_override("font_size",size_pt)
 
 func _fit() -> void:
 	var safe := CombatUiGeometry.safe_rect(get_viewport())
@@ -95,11 +114,15 @@ func _button(parent: Control, key: String, title: String, rect: Rect2, callback:
 	var b := Button.new()
 	b.name = key
 	b.text = title
+	b.clip_text = true
 	b.focus_mode = FOCUS_NONE
 	b.add_theme_font_size_override("font_size",roundi(17 * _scale))
 	b.add_theme_stylebox_override("normal",_box(Color("233f43"),8))
 	b.add_theme_stylebox_override("hover",_box(Color("355657"),8))
 	b.add_theme_stylebox_override("pressed",_box(HONEY,8))
+	b.add_theme_stylebox_override("disabled",_box(Color("182e31"),8))
+	b.add_theme_color_override("font_disabled_color",Color("98afac"))
+	b.add_theme_color_override("font_pressed_color",INK)
 	b.add_theme_color_override("font_hover_color",Color.WHITE)
 	b.pressed.connect(callback)
 	parent.add_child(b)
@@ -114,6 +137,9 @@ func _selected(b: Button, selected: bool) -> void:
 	b.add_theme_color_override("font_color",INK if selected else Style.TEXT)
 
 func _change(key: String) -> void:
+	if lab.sheet != null and (key == "alt" or (key == "behavior" and lab.demo)):
+		_open_roster()
+		return
 	match key:
 		"alt": lab.alternate = not lab.alternate
 		"mode": lab.demo = not lab.demo
@@ -142,6 +168,16 @@ func _tool(key: String) -> void:
 	if key in ["fx", "boxes"]: lab.get_node("Effects").queue_redraw()
 	refresh()
 
+func _open_roster() -> void:
+	if choosing: return
+	choosing = true
+	_paused_before = lab.stopped
+	lab.pause(true)
+	_picker = Picker.new()
+	add_child(_picker)
+	_place(_picker, Rect2(0,0,1280,720))
+	_picker.setup(self)
+
 func _open_picker() -> void:
 	if choosing: return
 	choosing = true
@@ -159,7 +195,7 @@ func _open_picker() -> void:
 		var item: Array = Moves.SETS[i]
 		var title := "%02d   %s\n%s" % [i + 1,item[0],item[1]]
 		var b := _button(_picker,"set%d" % i,title,Rect2(208+(i%3)*292,201+floori(i/3.0)*97,280,85),_select.bind(i))
-		_selected(b, lab.style == i)
+		_selected(b, lab.sheet == null and lab.style == i)
 
 func close_picker() -> void:
 	if not choosing: return
@@ -169,6 +205,7 @@ func close_picker() -> void:
 
 func _select(index: int) -> void:
 	close_picker()
+	lab.sheet = null
 	lab.style = index
 	lab.alternate = false
 	lab.reset_session()
@@ -186,7 +223,26 @@ func refresh() -> void:
 	buttons.slow.text = "¼ 속도" if lab.slow else "1× 속도"
 	buttons.heal.disabled = lab.replay
 	buttons.replay.disabled = lab.duration == 0
-	_selected(buttons.set,true)
+	var roster: bool = lab.sheet != null
+	_selected(buttons.set,not roster)
+	_selected(buttons.roster,roster)
+	buttons.roster.text = "캐릭터 56명" if not roster else "캐릭터 변경"
+	for i: int in 6:
+		var b: Button = buttons["quick%d"%i]
+		b.visible = roster and not lab.demo
+		b.disabled = lab.replay or (i >= 4 and sim.player.runtime_state.special_cooldown_ticks > 0)
+	if roster:
+		buttons.set.text = "12세트로 전환"
+		buttons.alt.text = "%s  %d칸  ▾" % [lab.sheet.person.name,lab.sheet.size]
+		if lab.demo: buttons.behavior.text = "시범 기술 변경"
+		if not lab.demo and lab.sheet.focus < 12 and sim.player.runtime_state.special_cooldown_ticks > 0:
+			var seconds := "%.1f초" % (sim.player.runtime_state.special_cooldown_ticks / 60.0)
+			buttons.quick4.text = seconds
+			buttons.quick5.text = seconds
+		else:
+			buttons.quick4.text = "필살A"
+			buttons.quick5.text = "필살B"
+		fit_text(buttons.alt,244,17)
 	_selected(buttons.mode,lab.demo)
 	_selected(buttons.fx,lab.enhanced)
 	_selected(buttons.replay,lab.replay)
@@ -202,8 +258,19 @@ func refresh() -> void:
 	var mark := "재생" if lab.replay else "기록"
 	_stats.text = "%s %d    ·    %d연타    ·    총 피해 %.0f    %s" % [mark,sim.tick,lab.sim.chain,lab.sim.total_damage,lab.sim.last_outcome]
 	_hint.text = Moves.HINTS[lab.style][int(lab.alternate)]
+	if roster:
+		var m: Dictionary = lab.sheet.chosen()
+		var prefix := "반복" if lab.demo else "특수"
+		if sim.puppet.active_attack != null:
+			m = sim.puppet.active_attack.get_meta("study")
+			prefix = "사용"
+		_hint.text = "%s  ·  %s   /   %s" % [prefix,m.label,m.hint]
+		_hint.clip_text = true
+		if lab.sim.shield_left > 0: _hint.text = "피해 감소  %.1f초" % (lab.sim.shield_left / 60.0)
+		if lab.sim.hidden_left > 0: _hint.text = "투명화  %.1f초" % (lab.sim.hidden_left / 60.0)
 	if lab.sim.slow_left > 0: _hint.text = "이동 둔화  %.1f초" % (lab.sim.slow_left / 60.0)
 	if lab.sim.seal_left > 0: _hint.text = "특수 봉쇄  %.1f초" % (lab.sim.seal_left / 60.0)
 	if lab.sim.boost_left > 0: _hint.text = "공격 강화  %.1f초" % (lab.sim.boost_left / 60.0)
 	if lab.replay and sim.tick == lab.duration: _hint.text = "재생 완료 · 연출 전환 후 같은 입력 재생"
 	elif sim.tick == lab.MAX_TICKS or sim.is_draw or not sim.winner_id.is_empty(): _hint.text = "연습 종료 · 초기화로 다시 시작"
+	fit_text(_hint,478,17)
