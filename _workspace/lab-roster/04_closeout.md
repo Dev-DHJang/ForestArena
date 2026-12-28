@@ -1,10 +1,10 @@
 # 56명 기술 선택 구현 기록
 
-- 기준은 `925d28de`이고 구현은 `effd4e05`다. [PR 150](https://github.com/Dev-DHJang/ForestArena/pull/150)에서 `codex/lab-roster`를 `develop`에 통합한다.
+- 기준은 `925d28de`이고 구현은 `effd4e05`다. [PR 150](https://github.com/Dev-DHJang/ForestArena/pull/150)에서 `codex/lab-roster`를 `develop`에 통합했다. 병합 커밋은 `29194ae7b016d6b2f323ecd94dc474f1347bbe85`이다. 구현 브랜치의 마지막 커밋 `7ebd2c89`와 병합본의 파일이 모두 일치했다.
 - 사용 방법은 [전투 실험장](../../docs/gameplay/combat-lab.md), 시험 범위는 [전투](02_combat.md)와 [화면](02_ui.md), 관찰 결과는 [수정](03_qa_r01.md)과 [재검사](03_qa_r02.md)를 따른다.
 - 게임 화면 시범은 전용 작업 폴더의 `build/lab-roster/final.mp4`에 있다. 저장소나 배포물에는 녹화 파일을 추가하지 않았다.
 - 로컬 실험장만 변경했다. 원작의 실측 판정과 개별 고유 능력, 정식 캐릭터 그림·모션 제작은 범위에 없다. 실제 Android 검사는 재개하지 않았다.
-- 통합을 되돌릴 때는 최신 develop에서 별도 작업 브랜치를 만들고 `git revert -m 1 <PR 150 병합 커밋>`으로 복구한다. 일반 대전이나 사용자 저장 데이터에 별도 복원 단계가 없다.
+- 통합을 되돌릴 때는 최신 develop에서 별도 작업 브랜치를 만들고 `git revert -m 1 29194ae7b016d6b2f323ecd94dc474f1347bbe85`으로 복구한다. 일반 대전이나 사용자 저장 데이터에 별도 복원 단계가 없다.
 
 ## 검증과 후속 확인
 
