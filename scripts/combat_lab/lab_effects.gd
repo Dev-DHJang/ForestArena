@@ -1,5 +1,6 @@
 extends Node2D
 ## Local effects run on the lab clock, including during single-step replay.
+const Impact := preload("res://scripts/combat_impact.gd")
 const Moves := preload("res://scripts/combat_lab/lab_moves.gd")
 const S := Moves.Style
 const Controller := preload("res://scripts/combat_lab/lab_match.gd")
@@ -156,29 +157,7 @@ func _attack(f: FighterController) -> void:
 	draw_arc(pivot,radius-5,angle-0.34,angle+0.44,14,Color(1,1,0.88,0.94),2,true)
 
 func _spark(e: Dictionary) -> void:
-	var p: Vector2 = e.p
-	var t: float = e.age / (8.0 + e.power)
-	var color := MINT if e.guard else GOLD
-	color.a = 1.0 - t
-	if reduced:
-		draw_arc(p,11,0,TAU if not e.guard else PI,18,color,2,true)
-		return
-	if e.dust:
-		for i: int in range(-3,4):
-			draw_circle(p+Vector2(i*(8+t*12),-t*(25-abs(i)*5)),10*(1-t),Color(1,0.92,0.7,0.75*(1-t)))
-		return
-	var strength: float = 14+e.power*6
-	draw_arc(p,strength*(0.5+t),0,TAU,32,color,3*(1-t),true)
-	if e.guard and e.power < 4:
-		draw_line(p-Vector2(0,22),p+Vector2(0,22),color,4)
-		return
-	for i: int in 9:
-		var ray: Vector2 = e.dir.rotated(i*TAU/9+e.age*0.022)
-		var root: Vector2 = p+ray*strength*t
-		var edge := ray.orthogonal()*3.8*(1-t)
-		var point := root+ray*strength*(1-t)*(1.8 if i == 0 else (1.15 if i%2 else 0.68))
-		draw_colored_polygon(PackedVector2Array([root+edge,point,root-edge]),color)
-	if t < 0.48: draw_circle(p,strength*(0.48-t),Color("fffed3"))
+	Impact.draw_spark(self, e, reduced)
 
 
 func _study_fx(f: FighterController, m: Dictionary, pivot: Vector2, phase: float) -> bool:

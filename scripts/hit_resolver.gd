@@ -10,9 +10,22 @@ static func resolve(context: HitContext, rules: CombatRules) -> HitResult:
 		return result
 	var attack := context.attack
 	var defender := context.defender
+	# Grounded down is a complete protected reaction, not a new combo target.
+	# Airborne launch/tumble remains hittable until actual landing.
+	if rules.simplified_combat and (defender.landing_down_ticks > 0 or (defender.state == FighterController.State.KNOCK_DOWN and defender.is_on_floor())):
+		result.type = HitResult.Type.IMMUNE
+		return result
 	if defender.wakeup_protection_ticks > 0 and not attack.ignore_armor_and_immunity:
 		result.type = HitResult.Type.IMMUNE
 		return result
+	var light := rules.simplified_combat and attack.action_id == &"attack_light" and attack.activation_context == AttackData.ActivationContext.GROUND and defender.is_on_floor()
+	if light and defender.stagger_guard_requested and defender.input_direction == CombatIntent.Direction.DOWN:
+		var continuation := defender.stagger_source == context.attacker.fighter_id and defender.stagger_serial == context.attacker.activation_serial and defender.stagger_next == attack.attack_id
+		if not continuation and not attack.ignore_armor_and_immunity:
+			defender.clear_stagger_link()
+			defender.hitstun_ticks = 0
+			defender.state = FighterController.State.GUARD
+			defender.runtime_state.guarding = true
 	if defender.runtime_state.guarding and not attack.ignore_armor_and_immunity:
 		result.type = HitResult.Type.BLOCK
 		result.guard_damage = attack.guard_damage if attack.guard_damage > 0.0 else attack.damage
@@ -40,6 +53,12 @@ static func resolve(context: HitContext, rules: CombatRules) -> HitResult:
 		return result
 	var direction := _launch_direction(context)
 	var speed := CombatMath.knockback_speed(attack, defender._stats().weight)
+	# Preserve the middle strike's push inside the shared light range. At the
+	# edge, limit its stopping distance so the next punch can still connect.
+	if light and not attack.is_finisher and attack.hit_windows.is_empty() and is_zero_approx(direction.y):
+		var reach := attack.hitbox_offset.x + attack.hitbox_size.x * 0.5 + defender.get_hurtbox_rect().size.x * 0.5
+		var margin := reach - absf(context.target_position.x - context.source_position.x)
+		speed = minf(speed, sqrt(2.0 * rules.ground_deceleration * maxf(0.0, margin - 1.0)))
 	result.type = HitResult.Type.HIT
 	result.damage = attack.damage
 	result.knockback = Vector2.ZERO if _has_rule(defender.runtime_profile, CombatRuleData.Kind.IMMUNE_KNOCKBACK, attack.tags) else direction * speed
@@ -49,8 +68,18 @@ static func resolve(context: HitContext, rules: CombatRules) -> HitResult:
 	var reaction: int = attack.hit_reaction
 	if _has_rule(defender.runtime_profile, CombatRuleData.Kind.IMMUNE_KNOCKDOWN, attack.tags) and reaction in [AttackData.HitReaction.KNOCK_DOWN, AttackData.HitReaction.SLAM, AttackData.HitReaction.CRUMPLE]:
 		reaction = AttackData.HitReaction.NORMAL_HIT
+	if rules.simplified_combat and reaction == AttackData.HitReaction.KNOCK_DOWN and defender.is_on_floor():
+		result.hitstun_ticks = rules.landing_down_ticks
 	result.reaction = AttackData.HitReaction.keys()[reaction]
 	defender.apply_hit(attack, result.knockback, result.hitstun_ticks, rules, reaction)
+	if light and not attack.is_finisher and defender.state == FighterController.State.HITSTUN:
+		for link: ComboLinkData in context.attacker.runtime_profile.move_set.combo_links:
+			if link.from_attack_id == attack.attack_id and link.input_action_id == &"attack_light":
+				defender.stagger_source = context.attacker.fighter_id
+				defender.stagger_next = link.next_attack_id
+				defender.stagger_serial = context.attacker.activation_serial + 1
+				break
+	if defender.landing_down_ticks > 0: result.hitstun_ticks = defender.landing_down_ticks
 	if attack.pull_ticks > 0 and defender.state not in [FighterController.State.RING_OUT, FighterController.State.DEAD]:
 		defender.begin_pull(context.source_position, speed, attack.pull_ticks, attack.pull_stop_distance)
 	# Gauge changes only after effective damage; blocked, immune and armored hits do not fill it.
@@ -104,7 +133,15 @@ static func resolve_equipment(attacker: FighterController, defender: FighterCont
 		result.type = HitResult.Type.IMMUNE
 		return result
 	result.type = HitResult.Type.HIT
-	result.hitstun_ticks = ability.stun_ticks
 	result.reaction = &"LIGHT_STAGGER"
 	defender.apply_equipment_stun(ability.stun_ticks)
+	result.hitstun_ticks = defender.hitstun_ticks
+	if ability.pull_ticks > 0 and not _has_rule(defender.runtime_profile, CombatRuleData.Kind.IMMUNE_KNOCKBACK, ability.tags):
+		var offset := attacker.global_position - defender.global_position
+		var distance := offset.length() - ability.pull_stop_distance
+		if distance > 0.0:
+			# A fixed anchor and ordinary body collisions prevent warping through a wall.
+			var speed := distance * 60.0 / ability.pull_ticks
+			result.knockback = offset.normalized() * speed
+			defender.begin_pull(attacker.global_position, speed, ability.pull_ticks, ability.pull_stop_distance)
 	return result

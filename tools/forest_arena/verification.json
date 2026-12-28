@@ -1353,6 +1353,22 @@
       "godot": true
     },
     {
+      "id": "combat_impact",
+      "command": [
+        "godot",
+        "--headless",
+        "--path",
+        ".",
+        "--script",
+        "res://tests/combat_impact.gd"
+      ],
+      "suites": [
+        "combat",
+        "presentation"
+      ],
+      "godot": true
+    },
+    {
       "id": "combat_debug_settings",
       "command": [
         "godot",
@@ -1398,6 +1414,36 @@
       "suites": [
         "touch",
         "battle-ui"
+      ],
+      "godot": true
+    },
+    {
+      "id": "combat_motion_naturalness",
+      "command": [
+        "godot",
+        "--headless",
+        "--path",
+        ".",
+        "--script",
+        "res://tests/combat_motion_naturalness.gd"
+      ],
+      "suites": [
+        "combat"
+      ],
+      "godot": true
+    },
+    {
+      "id": "combat_network_presentation",
+      "command": [
+        "godot",
+        "--headless",
+        "--path",
+        ".",
+        "--script",
+        "res://tests/combat_network_presentation.gd"
+      ],
+      "suites": [
+        "presentation"
       ],
       "godot": true
     }

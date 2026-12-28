@@ -2,6 +2,7 @@ class_name FighterController
 extends CharacterBody2D
 
 const TRAVEL_STRIKE_TICKS := 4
+const GROUND_COMBO_GRACE_TICKS := 6
 
 const ComboControllerScript = preload("res://scripts/combo_controller.gd")
 const EffectControllerScript = preload("res://scripts/effect_controller.gd")
@@ -14,6 +15,8 @@ signal presentation_event(event_id: StringName, payload: Dictionary)
 signal presentation_reset
 ## Local drawing notification after an effective hit sets its reaction.
 signal hit_reaction_started
+## Client-only observation after applying a received snapshot; not wire state.
+signal network_snapshot_applied(on_floor: bool)
 
 enum State { SPAWNING, IDLE, RUN, JUMP, FALL, DASH, EVADE, CHARGE, ATTACK_STARTUP, ATTACK_ACTIVE, ATTACK_RECOVERY, GUARD, HITSTUN, LAUNCH, KNOCK_DOWN, WAKE_UP, RING_OUT, DEAD, MATCH_ENDED, FALLING_OUT, EQUIPMENT }
 
@@ -25,7 +28,11 @@ var combo_count: int = 2
 @export var body_color: Color = Color("43c782")
 @export var show_debug_body := true
 
-var state: State = State.SPAWNING
+var state: State = State.SPAWNING:
+	set(value):
+		state = value
+		if value not in [State.IDLE, State.RUN]:
+			_late_combo_from = null
 var runtime_state := RuntimeCombatState.new()
 var current_hp: float:
 	get: return runtime_state.current_hp
@@ -54,6 +61,10 @@ var active_attack: AttackData
 var attack_phase_tick := 0
 var attack_landed := false
 var combo_index := 0
+# Movement is available after recovery. Only the previous ground light remains
+# eligible for a link, for the next six input polls of the authoritative match.
+var _late_combo_from: AttackData
+var _late_combo_ticks := 0
 var buffered_intent: CombatIntent
 var activation_serial := 0
 ## Defensive attack cancels allow movement immediately, but keep the original recovery before another attack.
@@ -77,6 +88,11 @@ var ring_out_pending_ticks := 0
 var _network_debug_geometry: Dictionary = {}
 var _uses_network_geometry := false
 var wakeup_protection_ticks := 0
+# Only the queued link from the same fighter may bypass a held guard during light stagger.
+var stagger_source: StringName
+var stagger_next: StringName
+var stagger_serial := -1
+var stagger_guard_requested := false
 var pull_ticks_remaining := 0
 var pull_anchor := Vector2.ZERO
 var pull_speed := 0.0
@@ -97,8 +113,7 @@ var equipment_previous_position := Vector2.ZERO
 var equipment_activation_serial := 0
 var equipment_airborne := false
 var equipment_hit_targets: Dictionary = {}
-var _equipment_distance := 0.0
-var _equipment_return_distance := 0.0
+var _equipment_return_offset := Vector2.ZERO
 var _equipment_return_start := 0
 var _equipment_sweep_active := false
 
@@ -128,8 +143,10 @@ func configure_profile(profile: RuntimeCombatProfile) -> bool:
 	combo_count = profile.move_set.combo_count
 	air_jumps_remaining = _stats().air_jump_count
 	runtime_state.reset(_stats().max_hp, 3, 100.0)
+	_refill_stock_gauges()
 	_stop_equipment()
 	equipment_activation_serial = 0
+	_late_combo_from = null
 	attack_restart_lock_ticks = 0
 	_reset_air_status()
 	_clear_attack_travel()
@@ -141,6 +158,8 @@ func configure_profile(profile: RuntimeCombatProfile) -> bool:
 
 
 func reset_for_match(rules: CombatRules) -> void:
+	_late_combo_from = null
+	_late_combo_ticks = 0
 	_simplified_combat = rules.simplified_combat
 	_reset_ring_out_status()
 	landing_down_duration_ticks = rules.landing_down_ticks
@@ -150,8 +169,10 @@ func reset_for_match(rules: CombatRules) -> void:
 	if runtime_profile == null:
 		return
 	runtime_state.reset(_stats().max_hp, rules.stocks_per_fighter, rules.guard_max_durability)
+	_refill_stock_gauges()
 	_stop_equipment()
 	equipment_activation_serial = 0
+	activation_serial = 0
 	attack_restart_lock_ticks = 0
 	global_position = spawn_position
 	velocity = Vector2.ZERO
@@ -183,6 +204,11 @@ func consume_intent(intent: CombatIntent, rules: CombatRules) -> void:
 		if (air_lock == 2 or landing_down_ticks > 0) and intent.action_id != &"move": return
 		if air_lock == 1 and intent.action_id in [&"jump", &"attack_light", &"attack_heavy", &"attack_special", &"use_equipment"]: return
 	if state in [State.SPAWNING, State.RING_OUT, State.DEAD, State.MATCH_ENDED, State.FALLING_OUT]: return
+	if stagger_source != &"":
+		# Only the command resolver's bare-down guard counts. Down plus an
+		# attack, jump or equipment is a different request.
+		if intent.action_id != &"move" or intent.edge == CombatIntent.Edge.RELEASE:
+			stagger_guard_requested = intent.action_id == &"guard"
 	if intent.action_id == &"move":
 		input_direction = CombatIntent.Direction.NEUTRAL if intent.edge == CombatIntent.Edge.RELEASE else intent.direction
 		if state == State.GUARD and input_direction != CombatIntent.Direction.DOWN:
@@ -236,7 +262,7 @@ func consume_intent(intent: CombatIntent, rules: CombatRules) -> void:
 		return
 	var next := _select_attack(intent)
 	if next == null: return
-	if next.action_id == &"attack_special" and runtime_state.special_cooldown_ticks > 0: return
+	if next.action_id == &"attack_special" and not _can_use_special(): return
 	_start_attack(next, intent.direction, rules)
 
 
@@ -283,6 +309,12 @@ func step_tick(rules: CombatRules) -> void:
 		_finish_tick()
 		return
 	diagnostic = ""
+	# Hits are resolved after movement. Keep link identity through the
+	# final stun tick so an unrelated opener cannot beat a held guard.
+	if state != State.HITSTUN and stagger_source != &"": clear_stagger_link()
+	if _late_combo_from != null:
+		_late_combo_ticks -= 1
+		if _late_combo_ticks <= 0: _late_combo_from = null
 	if wakeup_protection_ticks > 0: wakeup_protection_ticks -= 1
 	if air_lock_ticks > 0:
 		air_lock_ticks -= 1
@@ -290,12 +322,12 @@ func step_tick(rules: CombatRules) -> void:
 			air_lock = 0
 			landing_knockdown_pending = false
 			air_lock_expired = true
-	if pull_ticks_remaining > 0: _step_pull()
+	var pulling := pull_ticks_remaining > 0
+	if pulling: _step_pull()
 	if attack_restart_lock_ticks > 0: attack_restart_lock_ticks -= 1
 	if invulnerability_ticks > 0:
 		invulnerability_ticks -= 1
 	if runtime_state.special_cooldown_ticks > 0: runtime_state.special_cooldown_ticks -= 1
-	if runtime_state.equipment_cooldown_ticks > 0: runtime_state.equipment_cooldown_ticks -= 1
 	if state == State.EQUIPMENT:
 		velocity.x = 0.0
 		_apply_gravity(rules)
@@ -346,10 +378,11 @@ func step_tick(rules: CombatRules) -> void:
 		if landing_down_ticks > 0: landing_down_ticks = maxi(1, hitstun_ticks)
 		# Ordinary grounded stagger slows with the same fixed-tick ground drag.
 		# Launch/knock-down motion remains distinct and keeps its authored momentum.
-		if state == State.HITSTUN and is_on_floor() and pull_ticks_remaining <= 0:
+		if (state == State.HITSTUN or (state == State.KNOCK_DOWN and landing_down_ticks > 0)) and is_on_floor() and not pulling:
 			velocity.x = move_toward(velocity.x, 0.0, rules.ground_deceleration / float(rules.physics_ticks_per_second))
-		_apply_gravity(rules)
+		if not pulling or is_on_floor(): _apply_gravity(rules)
 		move_and_slide()
+		if pulling and pull_ticks_remaining == 0: velocity = Vector2.ZERO
 		if hitstun_ticks <= 0:
 			if state == State.KNOCK_DOWN:
 				if landing_down_ticks > 0: wakeup_protection_ticks = 12
@@ -397,7 +430,11 @@ func get_debug_geometry() -> Dictionary:
 	for window: Dictionary in attack_hit_windows():
 		for box: Rect2 in window.boxes: boxes.append(_debug_rect(box))
 	if _equipment_sweep_active and equipment_ability() != null:
-		boxes.append(_debug_rect(equipment_sweep_rect()))
+		var sweep := _debug_rect(equipment_sweep_rect())
+		if equipment_ability().round_hitbox:
+			sweep["disc"] = {"ax": equipment_previous_position.x, "ay": equipment_previous_position.y,
+				"bx": equipment_position.x, "by": equipment_position.y, "radius": equipment_ability().hitbox_size.x * 0.5}
+		boxes.append(sweep)
 	return {"hurtbox": _debug_rect(get_hurtbox_rect()), "hitboxes": boxes}
 
 
@@ -423,7 +460,15 @@ func register_landed_hit(attack: AttackData) -> void:
 		launcher_jump_available = true
 
 
+func clear_stagger_link() -> void:
+	stagger_source = &""
+	stagger_next = &""
+	stagger_serial = -1
+	stagger_guard_requested = false
+
+
 func apply_hit(attack: AttackData, knockback_velocity: Vector2, stun_ticks: int, rules: CombatRules, reaction_override := -1) -> bool:
+	clear_stagger_link()
 	_stop_equipment()
 	current_hp = maxf(0.0, current_hp - attack.damage)
 	if current_hp <= 0.0:
@@ -447,6 +492,11 @@ func apply_hit(attack: AttackData, knockback_velocity: Vector2, stun_ticks: int,
 	match reaction:
 		AttackData.HitReaction.KNOCK_DOWN, AttackData.HitReaction.SLAM, AttackData.HitReaction.CRUMPLE:
 			state = State.KNOCK_DOWN
+			if rules.simplified_combat and reaction == AttackData.HitReaction.KNOCK_DOWN:
+				if is_on_floor():
+					_begin_grounded_down(rules.landing_down_ticks)
+				else:
+					landing_knockdown_pending = true
 		AttackData.HitReaction.LAUNCH, AttackData.HitReaction.GROUND_BOUNCE, AttackData.HitReaction.WALL_BOUNCE:
 			state = State.LAUNCH
 		_:
@@ -505,6 +555,7 @@ func snapshot() -> Dictionary:
 		"air_light_used": air_light_used, "air_heavy_used": air_heavy_used,
 		"air_lock": air_lock, "air_lock_ticks": air_lock_ticks, "air_lock_expired": air_lock_expired,
 		"landing_knockdown_pending": landing_knockdown_pending, "landing_down_ticks": landing_down_ticks, "wakeup_protection_ticks": wakeup_protection_ticks,
+		"stagger_source": stagger_source, "stagger_next": stagger_next, "stagger_serial": stagger_serial, "stagger_guard_requested": stagger_guard_requested,
 		"hitstun_ticks": hitstun_ticks, "landing_down_duration_ticks": landing_down_duration_ticks,
 		"ring_out_hidden": ring_out_hidden, "ring_out_pending_ticks": ring_out_pending_ticks,
 		"debug_geometry": get_debug_geometry(),
@@ -515,6 +566,7 @@ func snapshot() -> Dictionary:
 		"stocks": stocks, "position": Vector2(snappedf(global_position.x, 0.001), snappedf(global_position.y, 0.001)),
 		"velocity": Vector2(snappedf(velocity.x, 0.001), snappedf(velocity.y, 0.001)), "facing": facing,
 		"attack_id": &"" if active_attack == null else active_attack.attack_id, "attack_phase_tick": attack_phase_tick,
+		"activation_serial": activation_serial, "locked_facing": locked_facing,
 		"attack_restart_lock_ticks": attack_restart_lock_ticks,
 		"invulnerability_ticks": invulnerability_ticks, "respawn_ticks": respawn_ticks,
 		"pending_respawn_hp": snappedf(runtime_state.pending_respawn_hp, 0.001), "revive_used": runtime_state.revive_used,
@@ -525,7 +577,10 @@ func snapshot() -> Dictionary:
 		"accessory_id": "" if runtime_profile == null else String(runtime_profile.accessory_id),
 		"equipment_ability_id": "" if equipment_ability() == null else String(equipment_ability().ability_id),
 		"equipment_reach": 0.0 if equipment_ability() == null else equipment_ability().reach,
-		"equipment_cooldown_ticks": runtime_state.equipment_cooldown_ticks,
+		"equipment_gauge": runtime_state.equipment_gauge,
+		"equipment_charge_cost": 0 if equipment_ability() == null else equipment_ability().attacks_per_charge,
+		"equipment_charge_count": 0 if equipment_ability() == null else equipment_ability().charges_per_stock,
+		"special_gauge": runtime_state.special_gauge,
 		"equipment_phase": equipment_phase, "equipment_tick": equipment_tick, "equipment_phase_tick": equipment_phase_tick,
 		"equipment_facing": equipment_facing,
 		"equipment_position": {"x": snappedf(equipment_position.x, 0.001), "y": snappedf(equipment_position.y, 0.001)},
@@ -540,6 +595,10 @@ func apply_network_snapshot(value: Dictionary) -> void:
 	_network_debug_geometry = value.get("debug_geometry", {}).duplicate(true)
 	ring_out_hidden = bool(value.get("ring_out_hidden", false))
 	ring_out_pending_ticks = maxi(0, int(value.get("ring_out_pending_ticks", 0)))
+	stagger_source = StringName(value.get("stagger_source", ""))
+	stagger_next = StringName(value.get("stagger_next", ""))
+	stagger_serial = int(value.get("stagger_serial", -1))
+	stagger_guard_requested = bool(value.get("stagger_guard_requested", false))
 	hitstun_ticks = maxi(0, int(value.get("hitstun_ticks", 0)))
 	landing_down_duration_ticks = maxi(1, int(value.get("landing_down_duration_ticks", 18)))
 	for key: String in ["air_light_used", "air_heavy_used", "air_lock_expired", "landing_knockdown_pending", "attack_travel_active", "attack_strike_ready", "attack_travel_failed"]:
@@ -568,7 +627,9 @@ func apply_network_snapshot(value: Dictionary) -> void:
 	up_special_available = bool(value.get("up_special", up_special_available))
 	runtime_state.guard_durability = float(value.get("guard_durability", runtime_state.guard_durability))
 	runtime_state.special_cooldown_ticks = int(value.get("special_cooldown_ticks", runtime_state.special_cooldown_ticks))
-	runtime_state.equipment_cooldown_ticks = maxi(0, int(value.get("equipment_cooldown_ticks", 0)))
+	var capacity := int(value.get("equipment_charge_cost", 0)) * int(value.get("equipment_charge_count", 0))
+	runtime_state.equipment_gauge = clampi(int(value.get("equipment_gauge", 0)), 0, maxi(0, capacity))
+	runtime_state.special_gauge = clampi(int(value.get("special_gauge", 0)), 0, RuntimeCombatState.SPECIAL_CAPACITY)
 	equipment_phase = String(value.get("equipment_phase", "idle"))
 	if equipment_phase not in ["idle", "startup", "extend", "return", "recovery"]: equipment_phase = "idle"
 	equipment_tick = maxi(0, int(value.get("equipment_tick", 0)))
@@ -592,10 +653,15 @@ func apply_network_snapshot(value: Dictionary) -> void:
 			if candidate.attack_id == network_attack_id:
 				active_attack = candidate
 				break
-	if not network_attack_id.is_empty() and network_attack_id != previous_attack_id: activation_serial += 1
+	locked_facing = int(value.get("locked_facing", facing))
+	if value.has("activation_serial"):
+		activation_serial = int(value.activation_serial)
+	elif not network_attack_id.is_empty() and network_attack_id != previous_attack_id:
+		activation_serial += 1
 	var state_name := String(value.get("state", ""))
 	var state_index := State.keys().find(state_name)
 	if state_index >= 0: state = state_index as State
+	network_snapshot_applied.emit(bool(value.get("on_floor", false)))
 	queue_redraw()
 
 
@@ -670,6 +736,9 @@ func _release_charge(rules: CombatRules) -> void:
 
 func _select_attack(intent: CombatIntent) -> AttackData:
 	if _simplified_combat:
+		if _late_combo_from != null and is_on_floor() and intent.action_id == &"attack_light":
+			var late := ComboControllerScript.linked_attack(runtime_profile.move_set, _late_combo_from, intent, 0, attack_landed)
+			if late != null: return late
 		if not is_on_floor() and intent.action_id == &"attack_special": return null
 		if not is_on_floor() and ((intent.action_id == &"attack_light" and air_light_used) or (intent.action_id == &"attack_heavy" and air_heavy_used)): return null
 		var normalized := CombatIntent.new(intent.tick, intent.fighter_id, intent.action_id, CombatIntent.Direction.NEUTRAL, intent.edge, intent.context)
@@ -712,7 +781,14 @@ func _start_attack(next: AttackData, direction: CombatIntent.Direction, rules: C
 		velocity += next.self_impulse
 	# The optional argument preserves existing test and tool callers. Match authority
 	# always supplies its rules; the fallback is only the contract default.
-	if next.action_id == &"attack_special": runtime_state.special_cooldown_ticks = rules.special_cooldown_ticks if rules != null else 45
+	if next.action_id == &"attack_special":
+		if uses_special_gauge(): runtime_state.special_gauge -= RuntimeCombatState.SPECIAL_COST
+		else: runtime_state.special_cooldown_ticks = rules.special_cooldown_ticks if rules != null else 45
+	elif next.action_id in [&"attack_light", &"attack_heavy"]:
+		runtime_state.special_gauge = mini(RuntimeCombatState.SPECIAL_CAPACITY, runtime_state.special_gauge + 1)
+		var ability := equipment_ability()
+		if ability != null:
+			runtime_state.equipment_gauge = mini(ability.gauge_capacity(), runtime_state.equipment_gauge + 1)
 	state = State.ATTACK_STARTUP
 	var direction_name := "neutral"
 	if next.input_direction == AttackData.InputDirection.UP: direction_name = "up"
@@ -743,6 +819,9 @@ func _advance_attack(rules: CombatRules) -> void:
 				return
 		combo_index = 0
 		state = State.IDLE if is_on_floor() else State.FALL
+		if _simplified_combat and is_on_floor() and finished.action_id == &"attack_light" and finished.activation_context == AttackData.ActivationContext.GROUND and not finished.is_finisher:
+			_late_combo_from = finished
+			_late_combo_ticks = GROUND_COMBO_GRACE_TICKS
 
 
 func _step_movement(rules: CombatRules) -> void:
@@ -781,7 +860,23 @@ func _apply_gravity(rules: CombatRules) -> void:
 		velocity.y = minf(velocity.y + _stats().gravity / float(rules.physics_ticks_per_second), rules.max_fall_speed)
 
 
+func uses_special_gauge() -> bool:
+	return _simplified_combat
+
+
+func _can_use_special() -> bool:
+	if uses_special_gauge(): return runtime_state.special_gauge >= RuntimeCombatState.SPECIAL_COST
+	return runtime_state.special_cooldown_ticks <= 0
+
+
+func _refill_stock_gauges() -> void:
+	runtime_state.special_gauge = RuntimeCombatState.SPECIAL_CAPACITY
+	var ability := equipment_ability()
+	runtime_state.equipment_gauge = ability.gauge_capacity() if ability != null else 0
+
+
 func _respawn(rules: CombatRules) -> void:
+	_refill_stock_gauges()
 	_reset_ring_out_status()
 	_reset_air_status()
 	_clear_attack_travel()
@@ -838,7 +933,7 @@ func _try_cancel(intent: CombatIntent, rules: CombatRules) -> bool:
 			if not is_on_floor() or _horizontal_input() == 0: return false
 		CancelRuleData.Kind.SPECIAL:
 			next = _select_attack(intent)
-			if next == null or runtime_state.special_cooldown_ticks > 0: return false
+			if next == null or not _can_use_special(): return false
 		CancelRuleData.Kind.ULTIMATE:
 			if runtime_state.ultimate_gauge < rules.ultimate_gauge_max or runtime_state.ultimate_used_this_stock: return false
 			var context := AttackData.ActivationContext.GROUND if is_on_floor() else AttackData.ActivationContext.AIR
@@ -986,7 +1081,10 @@ func attack_hit_windows() -> Array[Dictionary]:
 		var window: Dictionary = active_attack.hit_windows[index]
 		if int(window.tick) != attack_phase_tick + 1: continue
 		var boxes: Array[Rect2] = []
-		for box: Rect2 in window.boxes:
+		var shapes: Array = window.boxes
+		if active_attack.uses_overhead_sweep:
+			shapes = preload("res://scripts/scarf_sweep_geometry.gd").swept_boxes(_stats().standing_body, ground_contact_offset_y())
+		for box: Rect2 in shapes:
 			var local := box
 			if locked_facing < 0: local.position.x = -box.end.x
 			boxes.append(Rect2(global_position + local.position, local.size))
@@ -998,6 +1096,7 @@ func attack_hit_windows() -> Array[Dictionary]:
 
 
 func _reset_air_status() -> void:
+	clear_stagger_link()
 	air_light_used = false
 	air_heavy_used = false
 	air_lock = 0
@@ -1035,9 +1134,17 @@ func _check_air_landing() -> void:
 		active_attack = null
 		buffered_intent = null
 		velocity = Vector2.ZERO
-		hitstun_ticks = landing_down_duration_ticks
-		landing_down_ticks = landing_down_duration_ticks
-		state = State.KNOCK_DOWN
+		_begin_grounded_down(landing_down_duration_ticks)
+
+
+func _begin_grounded_down(duration: int) -> void:
+	landing_down_duration_ticks = duration
+	hitstun_ticks = duration
+	landing_down_ticks = duration
+	landing_knockdown_pending = false
+	air_lock = 0
+	air_lock_ticks = 0
+	state = State.KNOCK_DOWN
 
 
 func begin_pull(anchor: Vector2, speed: float, ticks: int, stop_distance: float) -> void:
@@ -1143,12 +1250,25 @@ func equipment_ability() -> AccessoryAbilityData:
 func equipment_origin() -> Vector2:
 	var ability := equipment_ability()
 	if ability == null: return global_position
-	return global_position + Vector2(ability.origin_offset.x * equipment_facing, ability.origin_offset.y)
+	var origin := ability.origin_offset
+	if ability.use_cast_hand or ability.reach_in_body_heights > 0:
+		var stats := _stats()
+		var release := stats.air_release_hand if equipment_airborne else stats.ground_release_hand
+		var extension := stats.air_cast_hand if equipment_airborne else stats.ground_cast_hand
+		# Freeze the casting arm at the actual turnaround, including early wall hits.
+		var cast_tick := equipment_tick
+		if equipment_phase == "return":
+			cast_tick -= equipment_phase_tick + 1
+		var extension_tick := cast_tick - ability.startup_ticks - 1
+		var progress := clampf(float(extension_tick) / maxi(1, ability.extend_ticks - 1), 0.0, 1.0)
+		origin = release.lerp(extension, progress)
+		origin.y += ground_contact_offset_y()
+	return global_position + Vector2(origin.x * equipment_facing, origin.y)
 
 
 func _try_equipment(direction := CombatIntent.Direction.NEUTRAL) -> void:
 	var ability := equipment_ability()
-	if ability == null or runtime_state.equipment_cooldown_ticks > 0 or active_attack != null or attack_restart_lock_ticks > 0 or air_lock > 0 or landing_down_ticks > 0: return
+	if ability == null or runtime_state.equipment_gauge < ability.attacks_per_charge or active_attack != null or attack_restart_lock_ticks > 0 or air_lock > 0 or landing_down_ticks > 0: return
 	if state not in [State.IDLE, State.RUN, State.JUMP, State.FALL]: return
 	_face_ground_attack(direction)
 	equipment_facing = facing
@@ -1159,13 +1279,12 @@ func _try_equipment(direction := CombatIntent.Direction.NEUTRAL) -> void:
 	equipment_airborne = not is_on_floor()
 	equipment_activation_serial += 1
 	equipment_hit_targets.clear()
-	_equipment_distance = 0.0
 	_equipment_return_start = -1
-	_equipment_return_distance = 0.0
+	_equipment_return_offset = Vector2.ZERO
 	_equipment_sweep_active = false
 	equipment_position = equipment_origin()
 	equipment_previous_position = equipment_position
-	runtime_state.equipment_cooldown_ticks = ability.cooldown_ticks
+	runtime_state.equipment_gauge -= ability.attacks_per_charge
 	wakeup_protection_ticks = 0
 	velocity.x = 0.0
 	state = State.EQUIPMENT
@@ -1179,7 +1298,7 @@ func _advance_equipment() -> void:
 		state = State.IDLE if is_on_floor() else State.FALL
 		return
 	equipment_tick += 1
-	equipment_airborne = not is_on_floor()
+	# Keep the cast pose and hand origin continuous through an airborne landing.
 	equipment_previous_position = equipment_position
 	_equipment_sweep_active = false
 	if equipment_tick <= ability.startup_ticks:
@@ -1194,21 +1313,20 @@ func _advance_equipment() -> void:
 		var desired := equipment_origin() + Vector2(equipment_facing * ability.reach * progress, 0)
 		var fraction := _equipment_terrain_fraction(equipment_previous_position, desired)
 		equipment_position = equipment_previous_position.lerp(desired, fraction)
-		_equipment_distance = maxf(0.0, (equipment_position.x - equipment_origin().x) * equipment_facing)
 		_equipment_sweep_active = true
 		if fraction < 1.0 or equipment_tick == ability.startup_ticks + ability.extend_ticks:
 			_equipment_return_start = equipment_tick
-			_equipment_return_distance = _equipment_distance
+			_equipment_return_offset = equipment_position - equipment_origin()
 		return
 	if _equipment_return_start < 0:
 		_equipment_return_start = ability.startup_ticks + ability.extend_ticks
-		_equipment_return_distance = ability.reach
+		_equipment_return_offset = Vector2(equipment_facing * ability.reach, 0)
 	var returning_tick := equipment_tick - _equipment_return_start
 	if returning_tick <= ability.return_ticks:
 		equipment_phase = "return"
 		equipment_phase_tick = maxi(0, returning_tick - 1)
-		_equipment_distance = _equipment_return_distance * (1.0 - float(returning_tick) / float(ability.return_ticks))
-		equipment_position = equipment_origin() + Vector2(equipment_facing * _equipment_distance, 0)
+		var progress := float(returning_tick) / float(ability.return_ticks)
+		equipment_position = equipment_origin() + _equipment_return_offset * (1.0 - progress)
 	elif returning_tick < ability.return_ticks + ability.recovery_ticks:
 		equipment_phase = "recovery"
 		equipment_phase_tick = returning_tick - ability.return_ticks - 1
@@ -1221,9 +1339,16 @@ func _advance_equipment() -> void:
 func _equipment_terrain_fraction(from: Vector2, to: Vector2) -> float:
 	if not is_inside_tree(): return 1.0
 	var query := PhysicsShapeQueryParameters2D.new()
-	var shape := RectangleShape2D.new()
-	shape.size = equipment_ability().hitbox_size
-	query.shape = shape
+	var ability := equipment_ability()
+	var size := ability.hitbox_size
+	if ability.round_hitbox:
+		var disc := CircleShape2D.new()
+		disc.radius = size.x * 0.5
+		query.shape = disc
+	else:
+		var box := RectangleShape2D.new()
+		box.size = size
+		query.shape = box
 	query.transform = Transform2D(0.0, from)
 	query.motion = to - from
 	query.collision_mask = 1 # Terrain shares layer1; inspect one-way shape metadata below.
@@ -1231,7 +1356,7 @@ func _equipment_terrain_fraction(from: Vector2, to: Vector2) -> float:
 	var space := get_world_2d().direct_space_state
 	# Direct shape queries do not apply CharacterBody's one-way collision rules.
 	# Exclude a one-way surface unless the equipment descends across its top.
-	var swept := Rect2(from - shape.size * 0.5, shape.size).merge(Rect2(to - shape.size * 0.5, shape.size))
+	var swept := Rect2(from - size * 0.5, size).merge(Rect2(to - size * 0.5, size))
 	var broad_shape := RectangleShape2D.new()
 	broad_shape.size = swept.size
 	var broad := PhysicsShapeQueryParameters2D.new()
@@ -1246,7 +1371,7 @@ func _equipment_terrain_fraction(from: Vector2, to: Vector2) -> float:
 		var owner := collider.shape_owner_get_owner(collider.shape_find_owner(int(overlap.shape))) as CollisionShape2D
 		if owner == null or not owner.one_way_collision or owner.shape == null: continue
 		var top := owner.global_position.y + owner.shape.get_rect().position.y * absf(owner.global_scale.y)
-		if to.y <= from.y or from.y + shape.size.y * 0.5 > top + 0.1:
+		if to.y <= from.y or from.y + size.y * 0.5 > top + 0.1:
 			ignored.append(collider.get_rid())
 	query.exclude = ignored
 	if not space.intersect_shape(query, 1).is_empty(): return 0.0
@@ -1261,28 +1386,56 @@ func equipment_sweep_rect() -> Rect2:
 
 
 func equipment_hits(target: FighterController) -> bool:
-	if not _equipment_sweep_active or equipment_hit_targets.has(target.fighter_id) or equipment_ability() == null: return false
-	var half := equipment_ability().hitbox_size * 0.5
-	var target_box := target.get_hurtbox_rect().grow_individual(half.x, half.y, half.x, half.y)
-	if target_box.has_point(equipment_previous_position) or target_box.has_point(equipment_position): return true
-	var corners := [target_box.position, Vector2(target_box.end.x, target_box.position.y), target_box.end, Vector2(target_box.position.x, target_box.end.y)]
-	for index: int in 4:
-		if Geometry2D.segment_intersects_segment(equipment_previous_position, equipment_position, corners[index], corners[(index + 1) % 4]) != null: return true
-	return false
+	return equipment_contact(target).is_finite()
+
+
+func equipment_contact(target: FighterController) -> Vector2:
+	var ability := equipment_ability()
+	if not _equipment_sweep_active or equipment_hit_targets.has(target.fighter_id) or ability == null:
+		return Vector2.INF
+	return swept_contact(equipment_previous_position, equipment_position, target.get_hurtbox_rect(), ability.hitbox_size * 0.5, ability.round_hitbox)
+
+
+## Intersect the centre path with the expanded hurtbox. A round projectile
+## sweeps four straight sides and four rounded corners, even in a single tick.
+static func swept_contact(start: Vector2, finish: Vector2, box: Rect2, half: Vector2, rounded: bool) -> Vector2:
+	var closest := start.clamp(box.position, box.end)
+	var delta := finish - start
+	if rounded:
+		if closest.distance_squared_to(start) <= half.x * half.x: return closest
+	elif (closest - start).abs().x <= half.x and absf(closest.y - start.y) <= half.y:
+		return closest
+	if delta.is_zero_approx(): return Vector2.INF
+	var first := INF
+	for axis: int in 2:
+		if is_zero_approx(delta[axis]): continue
+		var side := box.position[axis] - half[axis] if delta[axis] > 0 else box.end[axis] + half[axis]
+		var t := (side - start[axis]) / delta[axis]
+		if t < 0.0 or t > 1.0: continue
+		var other := 1 - axis
+		var extent := 0.0 if rounded else half[other]
+		var projected := start[other] + delta[other] * t
+		if projected >= box.position[other] - extent and projected <= box.end[other] + extent:
+			first = minf(first, t)
+	if rounded:
+		for corner: Vector2 in [box.position, Vector2(box.end.x, box.position.y), box.end, Vector2(box.position.x, box.end.y)]:
+			var t := Geometry2D.segment_intersects_circle(start, finish, corner, half.x)
+			if t >= 0.0 and t <= 1.0: first = minf(first, t)
+	return (start + delta * first).clamp(box.position, box.end) if is_finite(first) else Vector2.INF
 
 
 func _stop_equipment() -> void:
 	equipment_phase = "idle"
 	equipment_tick = 0
 	equipment_phase_tick = 0
-	_equipment_distance = 0.0
 	_equipment_return_start = -1
-	_equipment_return_distance = 0.0
+	_equipment_return_offset = Vector2.ZERO
 	_equipment_sweep_active = false
 	equipment_hit_targets.clear()
 
 
 func apply_equipment_stun(ticks: int) -> void:
+	clear_stagger_link()
 	# Deliberately separate from apply_hit: no HP, velocity, launch or air-budget writes.
 	_stop_equipment()
 	_clear_attack_travel()

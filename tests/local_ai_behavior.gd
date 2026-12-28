@@ -32,6 +32,10 @@ func _initialize() -> void:
 	actor.position = Vector2(-110, 550)
 	actor.on_floor = true
 	player.position = Vector2(-110, 410)
+	player.on_floor = false
+	bot.reset()
+	check(not has_command(bot.commands_for_tick(1, view), &"jump"), "an airborne target above is not a platform destination")
+	player.on_floor = true
 	bot.reset()
 	check(has_command(bot.commands_for_tick(1, view), &"jump"), "AI must pursue target on upper platform")
 	actor.position = Vector2(-110, 410)

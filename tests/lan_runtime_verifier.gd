@@ -1,7 +1,7 @@
 extends Node
 
 const TIMEOUT_MSEC := 5000
-const PROTOCOL_VERSION := 5
+const PROTOCOL_VERSION := 6
 
 var websocket_url := "ws://127.0.0.1:17777"
 var clients: Array[Dictionary] = []
@@ -24,7 +24,7 @@ func _process(_delta: float) -> void:
 
 
 func _run() -> void:
-	for rejected_version: int in [1, 2, 3, 4, 99]:
+	for rejected_version: int in [1, 2, 3, 4, 5, 99]:
 		var wrong_version := await _open_client()
 		_send_raw(wrong_version, {"type": "create_room", "protocol_version": rejected_version, "selection": _selection("nabi", "")})
 		_require((await _wait_message(wrong_version, "error")).code == "unsupported_protocol", "version_rejected_%d" % rejected_version)
@@ -76,7 +76,7 @@ func _run() -> void:
 	await _wait_message(guest, "match_start")
 	var snapshot := await _wait_message(host, "snapshot")
 	_require(snapshot.state.fighters.size() == 2 and snapshot.state.fighters[0].id == "lan_host", "snapshot")
-	_require(int(snapshot.get("protocol_version", 0)) == 5, "snapshot protocol five")
+	_require(int(snapshot.get("protocol_version", 0)) == 6, "snapshot protocol six")
 	_check_combat_fields(snapshot.state)
 	var guest_snapshot := await _wait_message(guest, "snapshot")
 	_check_combat_fields(guest_snapshot.state)
@@ -102,17 +102,26 @@ func _run() -> void:
 	await _wait_state(host, func(state: Dictionary) -> bool: return _fighter(state, "lan_host").state == "IDLE", "stop_before_cast")
 	var guest_hp := float(_fighter(close_state, "lan_guest")["current_hp"])
 	_send(host, {"type": "input", "seq": 4, "action_id": "use_equipment", "direction": CombatIntent.Direction.RIGHT, "edge": CombatIntent.Edge.PRESS})
-	var equipment_started := await _wait_state(host, func(state: Dictionary) -> bool: return int(_fighter(state, "lan_host").equipment_cooldown_ticks) > 0, "equipment_started")
+	var equipment_started := await _wait_state(host, func(state: Dictionary) -> bool: return int(_fighter(state, "lan_host").equipment_activation_serial) > 0, "equipment_started")
 	var casting := _fighter(equipment_started, "lan_host")
-	_require(casting.equipment_cooldown_ticks <= 600 and casting.equipment_cooldown_ticks > 550, "server starts ten-second cooldown")
+	_require(casting.equipment_gauge == 10 and casting.special_gauge == 20, "server charges only equipment")
 	var hit_state := await _wait_state(host, func(state: Dictionary) -> bool: return int(_fighter(state, "lan_guest").hitstun_ticks) > 0, "equipment_hit")
 	var hit_guest := _fighter(hit_state, "lan_guest")
 	_require(int(hit_guest.hitstun_ticks) <= 30 and float(hit_guest["current_hp"]) == guest_hp, "LAN yo-yo stuns without HP damage")
+	var host_contact := await _wait_equipment_contact(host)
+	var guest_contact := await _wait_equipment_contact(guest)
+	_require(host_contact == guest_contact and host_contact.get("result") == "HIT", "same contact payload on both clients")
+	_require(host_contact.has("point") and host_contact.direction.x < 0 and int(host_contact.stun_ticks) == 30, "authoritative contact and inward reaction")
+	_require(int(hit_state.event_seq) >= int(host_contact.event_seq) and hit_state.epoch == host_contact.epoch, "resume cursor covers the contact")
+	var pulled := await _wait_state(host, func(state: Dictionary) -> bool:
+		return int(_fighter(state, "lan_guest").pull_ticks_remaining) == 0 and state.tick > hit_state.tick + 18, "pull_finished")
+	var gap := float(_fighter(pulled, "lan_guest").position.x) - float(_fighter(pulled, "lan_host").position.x)
+	_require(absf(gap - 64.0) < 0.5, "LAN pull stops at 64px")
 	_send(host, {"type": "input", "seq": 5, "action_id": "use_equipment", "direction": CombatIntent.Direction.RIGHT, "edge": CombatIntent.Edge.HOLD})
 	_require((await _wait_message(host, "error")).code == "invalid_input", "equipment hold input rejected")
 	_send(host, {"type": "input", "seq": 6, "action_id": "use_equipment", "direction": CombatIntent.Direction.RIGHT, "edge": CombatIntent.Edge.PRESS})
-	var cooldown_state := await _wait_snapshot_after(host, int(hit_state.tick))
-	_require(_fighter(cooldown_state.state, "lan_host").equipment_activation_serial == casting.equipment_activation_serial, "cooldown recast does not restart ability")
+	var casting_state := await _wait_snapshot_after(host, int(hit_state.tick))
+	_require(_fighter(casting_state.state, "lan_host").equipment_activation_serial == casting.equipment_activation_serial, "input during cast cannot restart equipment")
 	var third := await _open_client()
 	_send(third, {"type": "join_room", "room_code": created.room_code, "access_token": "third", "selection": _selection("ja-hyun", "")})
 	_require((await _wait_message(third, "error")).code == "room_full", "third_rejected")
@@ -131,7 +140,7 @@ func _run() -> void:
 	_require(resumed_joined.get("names") == host_ready.get("names"), "resume preserves names")
 	var restored := await _wait_message(resumed, "snapshot")
 	var restored_host := _fighter(restored.state, "lan_host")
-	_require(restored_host.accessory_id == "pebble-yoyo" and restored_host.equipment_cooldown_ticks > 0, "resume restores equipped cooldown")
+	_require(restored_host.accessory_id == "pebble-yoyo" and restored_host.equipment_gauge == casting.equipment_gauge and restored_host.special_gauge == casting.special_gauge, "resume restores both gauges")
 	_require(restored_host.equipment_activation_serial == casting.equipment_activation_serial, "resume preserves activation identity")
 	_send(guest, {"type": "leave"})
 	var host_end := await _wait_message(resumed, "match_end")
@@ -161,8 +170,8 @@ func _run() -> void:
 
 func _check_combat_fields(state: Dictionary) -> void:
 	for fighter: Dictionary in state.get("fighters", []):
-		for field: String in ["hitstun_ticks", "landing_down_duration_ticks", "ring_out_hidden", "ring_out_pending_ticks", "debug_geometry", "equipment_cooldown_ticks", "equipment_phase", "equipment_tick", "equipment_phase_tick", "equipment_facing", "equipment_position", "equipment_activation_serial", "equipment_airborne"]:
-			_require(fighter.has(field), "LAN5 fighter field " + field)
+		for field: String in ["hitstun_ticks", "landing_down_duration_ticks", "ring_out_hidden", "ring_out_pending_ticks", "debug_geometry", "special_gauge", "equipment_gauge", "equipment_charge_cost", "equipment_charge_count", "equipment_phase", "equipment_tick", "equipment_phase_tick", "equipment_facing", "equipment_position", "equipment_activation_serial", "equipment_airborne"]:
+			_require(fighter.has(field), "LAN6 fighter field " + field)
 		_require(fighter.get("hitstun_ticks", -1) >= 0 and fighter.get("ring_out_pending_ticks", -1) >= 0, "nonnegative combat countdown")
 		_require(fighter.get("ring_out_hidden") is bool, "hidden flag type")
 		var geometry: Dictionary = fighter.get("debug_geometry", {})
@@ -194,7 +203,7 @@ func _wait_state(client: Dictionary, predicate: Callable, label: String) -> Dict
 		await get_tree().process_frame
 	var actors: Array[Dictionary] = []
 	for fighter: Dictionary in latest.get("fighters", []):
-		actors.append({"id": fighter.id, "state": fighter.state, "position": fighter.position, "velocity": fighter.velocity, "equipment_phase": fighter.get("equipment_phase", "missing"), "equipment_cooldown_ticks": fighter.get("equipment_cooldown_ticks", -1), "hitstun_ticks": fighter.get("hitstun_ticks", -1)})
+		actors.append({"id": fighter.id, "state": fighter.state, "position": fighter.position, "velocity": fighter.velocity, "equipment_phase": fighter.get("equipment_phase", "missing"), "equipment_gauge": fighter.get("equipment_gauge", -1), "hitstun_ticks": fighter.get("hitstun_ticks", -1)})
 	print("LAN_RUNTIME_STATE ", JSON.stringify({"condition": label, "tick": latest.get("tick", -1), "fighters": actors}))
 	_require(false, "equipment_snapshot_condition:" + label)
 	return {}
@@ -223,6 +232,17 @@ func _send(client: Dictionary, message: Dictionary) -> void:
 func _send_raw(client: Dictionary, message: Dictionary) -> void:
 	var client_peer: WebSocketMultiplayerPeer = client.peer
 	_require(client_peer.put_packet(JSON.stringify(message).to_utf8_buffer()) == OK, "websocket_send")
+
+
+func _wait_equipment_contact(client: Dictionary) -> Dictionary:
+	var deadline := Time.get_ticks_msec() + TIMEOUT_MSEC
+	while Time.get_ticks_msec() < deadline:
+		for message: Dictionary in client.queue:
+			if message.get("event_id") == "hit_resolved" and message.payload.get("action_id") == "use_equipment":
+				return message.payload
+		await get_tree().process_frame
+	_require(false, "equipment contact event")
+	return {}
 
 
 func _wait_message(client: Dictionary, type: String, timeout_msec := TIMEOUT_MSEC) -> Dictionary:

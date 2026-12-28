@@ -48,10 +48,25 @@ var _previous_state := -1
 var _spawn_elapsed := -1.0
 var _reaction_restart_pending := false
 var _reaction_duration_ticks := 0
+var _incoming_duration := 0
 var _local_hit_events_pending := 0
 var _last_event_epoch := -1
 var _last_event_sequence := -1
 var _last_event_tick := -1
+var reduce_impacts := false
+var _recoil := Vector2.ZERO
+var _contact_time := 0.0
+var _contact_strength := 0
+var _echoes: Array[Dictionary] = []
+var _rushing := false
+var _network_playback := false
+var _network_grounded := false
+var _network_elapsed_ticks := 0.0
+var _network_sample_pending := false
+var _network_sample_key: Array = []
+var _down_from_ground := false
+var _previous_down_ticks := 0
+var _network_reaction_waiting_sample := false
 
 
 func _ready() -> void:
@@ -59,6 +74,7 @@ func _ready() -> void:
 	fighter = get_parent() as FighterController
 	fighter.presentation_reset.connect(_reset_playback)
 	fighter.hit_reaction_started.connect(_on_hit_reaction_started)
+	fighter.network_snapshot_applied.connect(_on_network_snapshot_applied)
 	sprite = AnimatedSprite2D.new()
 	sprite.name = "ApprovedCharacterSprite"
 	# Existing normalized cells place the feet near their lower edge. The fighter
@@ -165,6 +181,38 @@ func _reset_playback() -> void:
 	_reaction_restart_pending = false
 	_reaction_duration_ticks = 0
 	_local_hit_events_pending = 0
+	_incoming_duration = 0
+	_contact_time = 0.0
+	_rushing = false
+	_echoes.clear()
+	_reset_pose()
+	queue_redraw()
+	_network_playback = false
+	_network_elapsed_ticks = 0.0
+	_network_sample_pending = false
+	_network_sample_key.clear()
+	_network_reaction_waiting_sample = false
+	_down_from_ground = false
+	_previous_down_ticks = 0
+
+
+func _on_network_snapshot_applied(on_floor: bool) -> void:
+	_network_playback = true
+	_network_grounded = on_floor
+	var sample: Array = [fighter.state, fighter.activation_serial, fighter.attack_phase_tick, fighter.hitstun_ticks, fighter.landing_down_ticks, fighter.wakeup_protection_ticks, fighter.equipment_phase, fighter.equipment_phase_tick]
+	if _network_reaction_waiting_sample:
+		# HIT may arrive before its timer snapshot. Hold the initial impact until
+		# that sample supplies a duration; never reuse the previous hit's clock.
+		_network_reaction_waiting_sample = false
+		_reaction_duration_ticks = maxi(_incoming_duration, fighter.hitstun_ticks)
+		_incoming_duration = 0
+		_network_elapsed_ticks = 0.0
+		_network_sample_pending = true
+	# Duplicate samples cannot rewind an already displayed pose.
+	if sample == _network_sample_key: return
+	_network_sample_key = sample
+	_network_elapsed_ticks = 0.0
+	_network_sample_pending = true
 
 
 func _on_hit_reaction_started() -> void:
@@ -187,17 +235,31 @@ func play_combat_event(event_id: StringName, payload: Dictionary) -> void:
 	_last_event_epoch = epoch
 	_last_event_sequence = sequence
 	_last_event_tick = tick
+	if event_id == &"hit_resolved" and payload.has("direction") and payload.get("result") in ["HIT", "BLOCK", "ARMOR"]:
+		var receiving := StringName(payload.get("defender_id", "")) == fighter.fighter_id
+		if receiving or (StringName(payload.get("attacker_id", "")) == fighter.fighter_id and payload.get("action_id") != "use_equipment"):
+			var dir: Dictionary = payload.direction
+			_contact_strength = clampi(int(payload.get("power", 1)), 1, 4)
+			_recoil = Vector2(dir.x, dir.y).normalized() * (1.0 if receiving else -0.32)
+			_contact_time = 1.0
 	if event_id != &"hit_resolved" or StringName(payload.get("defender_id", "")) != fighter.fighter_id or payload.get("result", "") != "HIT": return
 	if _local_hit_events_pending > 0:
 		# Local apply_hit has already restarted this drawing. Its forwarded match
 		# event is the same observation, not a second hit.
 		_local_hit_events_pending -= 1
 		return
+	# The hit notification can arrive before the next 20 Hz state. Its full
+	# duration belongs to that new reaction, never to the previous pose.
+	_incoming_duration = maxi(0, int(payload.get("stun_ticks", 0)))
 	if fighter.state not in [FighterController.State.HITSTUN, FighterController.State.LAUNCH, FighterController.State.KNOCK_DOWN]: return
 	release_clock.cancel()
 	_reaction_restart_pending = true
-	# LAN4 supplies remaining hitstun; obey the received state and duration.
+	# LAN6 supplies remaining hitstun; obey the received state and duration.
 	_reaction_duration_ticks = maxi(0, fighter.hitstun_ticks)
+	if _network_playback:
+		_network_elapsed_ticks = 0.0
+		_network_sample_pending = true
+		_network_reaction_waiting_sample = true
 
 
 func sync_visual(delta: float) -> void:
@@ -217,6 +279,21 @@ func sync_visual(delta: float) -> void:
 		for motion: StringName in paths:
 			_motions[motion] = load(paths[motion]) as SpriteFrames
 		_reset_playback()
+	# Smooth at most one 20Hz interval. Never invent the next combat phase.
+	if _network_playback:
+		if _network_sample_pending:
+			_network_sample_pending = false
+		else:
+			_network_elapsed_ticks = minf(3.0, _network_elapsed_ticks + maxf(delta, 0.0) * 60.0)
+	var display_extra := int(floor(_network_elapsed_ticks + 0.00001)) if _network_playback else 0
+	var display_attack_tick := fighter.attack_phase_tick
+	if fighter.active_attack != null and _network_playback:
+		var phase_duration: int = fighter.active_attack.startup_ticks
+		if fighter.state == FighterController.State.ATTACK_ACTIVE: phase_duration = fighter.active_attack.active_ticks
+		elif fighter.state == FighterController.State.ATTACK_RECOVERY: phase_duration = fighter.active_attack.recovery_ticks
+		display_attack_tick = mini(display_attack_tick + display_extra, phase_duration - 1)
+	if effects != null: effects.presentation_phase_tick = display_attack_tick if _network_playback else -1
+	var grounded := _network_grounded if _network_playback else fighter.is_on_floor()
 	requested_motion = STATE_MOTIONS.get(fighter.state, &"idle")
 	if _previous_state == FighterController.State.RING_OUT and fighter.state == FighterController.State.IDLE and fighter.stocks > 0:
 		_spawn_elapsed = 0.0
@@ -234,7 +311,7 @@ func sync_visual(delta: float) -> void:
 			requested_motion = &"jump"
 		else:
 			_landing_elapsed = -1.0
-	if fighter.wakeup_protection_ticks > 0 and (fighter.state == FighterController.State.WAKE_UP or (fighter.state == FighterController.State.IDLE and fighter.is_on_floor())):
+	if fighter.wakeup_protection_ticks > 0 and (fighter.state == FighterController.State.WAKE_UP or (fighter.state == FighterController.State.IDLE and grounded)):
 		requested_motion = &"wake_up"
 	if _spawn_elapsed >= 0.0:
 		if fighter.state != FighterController.State.IDLE or fighter.active_attack != null or not _motions.has(&"spawn"):
@@ -293,10 +370,16 @@ func sync_visual(delta: float) -> void:
 	sprite.position.x = 0.0
 	sprite.position.y = fighter.ground_contact_offset_y() - (float(drawing.foot_pivot_y) - 64.0) * display_scale
 	sprite.flip_h = fighter.facing < 0
+	# A ground hit must show the fall, while an airborne landing may start prone.
+	if shown == &"knock_down" and fighter.landing_down_ticks > 0 and _previous_down_ticks <= 0:
+		_down_from_ground = _last_motion != &"knock_down" and _last_motion != &"launch" and grounded
+	_previous_down_ticks = fighter.landing_down_ticks
 	var reaction_motion := shown in [&"hitstun", &"launch", &"knock_down"]
 	var restarted_motion := shown != _last_motion or fighter.activation_serial != _last_activation or (_reaction_restart_pending and reaction_motion)
-	if shown in [&"hitstun", &"launch"] and shown != _last_motion and not _reaction_restart_pending:
-		_reaction_duration_ticks = maxi(fighter.hitstun_ticks, 0)
+	if shown in [&"hitstun", &"launch"]:
+		if fighter.hitstun_ticks > _reaction_duration_ticks or (shown != _last_motion and not _reaction_restart_pending):
+			_reaction_duration_ticks = maxi(fighter.hitstun_ticks, _incoming_duration)
+			_incoming_duration = 0
 	if _reaction_restart_pending and reaction_motion:
 		_reaction_restart_pending = false
 	elif not reaction_motion:
@@ -328,14 +411,14 @@ func sync_visual(delta: float) -> void:
 	elif _release_selected_frame >= 0:
 		sprite.frame = _release_selected_frame
 	elif shown in [&"hitstun", &"launch"] and _reaction_duration_ticks > 0:
-		var elapsed_ticks := _reaction_duration_ticks - fighter.hitstun_ticks
+		var elapsed_ticks := 0 if _network_reaction_waiting_sample else _reaction_duration_ticks - fighter.hitstun_ticks + display_extra
 		sprite.frame = timed_frame(elapsed_ticks, _reaction_duration_ticks, 0, frames) if weights.is_empty() else weighted_frame(float(elapsed_ticks) / maxi(_reaction_duration_ticks - 1, 1), 0, frames, weights)
 	elif shown == &"knock_down" and fighter.landing_down_ticks > 0:
-		var span: Array = drawing.get("landing_down_frame_range", [12,16])
+		var span: Array = [0, frames] if _down_from_ground else drawing.get("landing_down_frame_range", [12,16])
 		var duration := maxi(1, fighter.landing_down_duration_ticks)
-		sprite.frame = timed_frame(duration - fighter.landing_down_ticks,duration,int(span[0]),int(span[1])) if weights.is_empty() else weighted_frame(float(duration-fighter.landing_down_ticks)/maxi(1,duration-1),int(span[0]),int(span[1]),weights)
+		sprite.frame = timed_frame(duration - fighter.landing_down_ticks + display_extra,duration,int(span[0]),int(span[1])) if weights.is_empty() else weighted_frame(float(duration-fighter.landing_down_ticks+display_extra)/maxi(1,duration-1),int(span[0]),int(span[1]),weights)
 	elif shown == &"wake_up" and fighter.wakeup_protection_ticks > 0:
-		sprite.frame = timed_frame(12 - fighter.wakeup_protection_ticks,12,0,frames) if weights.is_empty() else weighted_frame(float(12-fighter.wakeup_protection_ticks)/11.0,0,frames,weights)
+		sprite.frame = timed_frame(12 - fighter.wakeup_protection_ticks + display_extra,12,0,frames) if weights.is_empty() else weighted_frame(float(12-fighter.wakeup_protection_ticks+display_extra)/11.0,0,frames,weights)
 	elif shown == &"jump" and missing_motion.is_empty() and fighter.active_attack == null:
 		if airborne:
 			var stage := 0 if fighter.velocity.y < -60.0 else (2 if fighter.velocity.y > 60.0 else 1)
@@ -358,7 +441,17 @@ func sync_visual(delta: float) -> void:
 			sprite.frame = weighted_frame(_landing_elapsed / 0.25, int(span[0]), int(span[1]), weights)
 			_landing_elapsed += delta
 	elif present_attack and missing_motion.is_empty() and shown != &"run":
-		sprite.frame = attack_frame(fighter.active_attack, fighter.state, fighter.attack_phase_tick, frames, drawing.get("phase_frame_ranges", layout.get("phase_frame_ranges", [])), weights)
+		var ranges: Array = drawing.get("phase_frame_ranges", layout.get("phase_frame_ranges", []))
+		sprite.frame = attack_frame(fighter.active_attack, fighter.state, display_attack_tick, frames, ranges, weights)
+		if fighter.active_attack.uses_overhead_sweep and effects != null:
+			# One drawing can span several ticks. Reconstruct the two actual
+			# previous poses even on a client that skipped display samples.
+			effects.sweep_history.clear()
+			var active_tick := display_attack_tick
+			if fighter.state == FighterController.State.ATTACK_RECOVERY:
+				active_tick = fighter.active_attack.active_ticks
+			for age in range(1, mini(2, active_tick) + 1):
+				effects.sweep_history.append(attack_frame(fighter.active_attack, FighterController.State.ATTACK_ACTIVE, active_tick - age, frames, ranges, weights))
 	elif shown == &"guard" and layout.has("state_hold_frame"):
 		# Stop before the approved sheet's release poses, regardless of looping flags.
 		var index := playback_frame(_elapsed, sprite.sprite_frames.get_animation_speed(shown), 0, frames, weights, false)
@@ -394,6 +487,7 @@ func sync_visual(delta: float) -> void:
 			if origin.x >= 0.0 and origin.x <= 128.0 and origin.y >= 0.0 and origin.y <= 128.0:
 				sprite.position.x = (64.0-origin.x) * display_scale * (-1.0 if sprite.flip_h else 1.0)
 				sprite.position.y = fighter.ground_contact_offset_y() - (origin.y-64.0) * display_scale
+	_sync_impact_pose(delta, display_attack_tick)
 	_previous_vertical_speed = fighter.velocity.y
 	_previous_air_jumps = fighter.air_jumps_remaining
 	_previous_launcher_jump = fighter.launcher_jump_available
@@ -485,3 +579,76 @@ static func _frame_weight_sum(begin: int, end: int, weights: Array) -> float:
 	var total := 0.0
 	for index: int in range(begin, end): total += _frame_weight(index, weights)
 	return maxf(total, 0.000001)
+
+
+func _reset_pose() -> void:
+	position = Vector2.ZERO
+	skew = 0.0
+	scale.y = 1.0
+
+
+func _sync_impact_pose(delta: float, display_attack_tick: int) -> void:
+	_reset_pose()
+	var attack := fighter.active_attack
+	var rush := attack != null and attack.attack_movement == 1 and fighter.state != FighterController.State.MATCH_ENDED
+	var launched := fighter.state in [FighterController.State.LAUNCH, FighterController.State.KNOCK_DOWN] and fighter.velocity.length() > 260
+	var travel := rush and fighter.attack_travel_active
+	if reduce_impacts or not sprite.visible:
+		_contact_time = 0.0
+		_echoes.clear()
+		_rushing = false
+		queue_redraw()
+		return
+	if rush:
+		# Pivot at the feet, keeping the sprite, claw anchors and trail together.
+		var side := fighter.locked_facing
+		if fighter.state == FighterController.State.ATTACK_STARTUP:
+			var tuck := smoothstep(0.0, 1.0, float(display_attack_tick + 1) / maxi(1, attack.startup_ticks))
+			position.x = -side * 5.0 * tuck
+			scale.y = 1.0 - 0.10 * tuck
+			skew = side * 0.08 * tuck
+		elif travel:
+			skew = side * 0.15
+			scale.y = 0.94
+		elif fighter.attack_strike_ready and fighter.state == FighterController.State.ATTACK_ACTIVE:
+			position.x = side * 4.0
+			skew = side * 0.09
+	if _contact_time > 0.0:
+		var push := _contact_time * _contact_time * (2.0 + _contact_strength)
+		position += _recoil * push
+		skew += _recoil.x * push * 0.019
+		_contact_time = maxf(0.0, _contact_time - delta * 60.0 / (4.0 + _contact_strength))
+	# Sample distance, not render frames. A remote frame can span three server ticks.
+	var redraw := not _echoes.is_empty() or travel or launched
+	for i: int in range(_echoes.size()-1,-1,-1):
+		_echoes[i].age += maxf(0.0,delta)
+		if _echoes[i].age >= 0.115: _echoes.remove_at(i)
+	if _rushing and not travel and (not rush or fighter.attack_travel_failed): _echoes.clear()
+	_rushing = travel
+	if travel or launched:
+		var centre := sprite.global_position
+		if _echoes.is_empty() or centre.distance_to(_echoes[-1].at) >= 14.0:
+			var texture := sprite.sprite_frames.get_frame_texture(sprite.animation, sprite.frame)
+			_echoes.append({"at":centre, "pose":sprite.global_transform, "tex":texture,
+				"side":-1 if sprite.flip_h else 1, "age":0.0, "rush":travel})
+			if _echoes.size() > 5: _echoes.pop_front()
+	if redraw: queue_redraw()
+
+
+func _draw() -> void:
+	for echo: Dictionary in _echoes:
+		var weight: float = 1.0 - echo.age / 0.115
+		var origin: Vector2 = to_local(echo.at)
+		if echo.rush:
+			var pose: Transform2D = echo.pose
+			pose.x *= echo.side
+			draw_set_transform_matrix(global_transform.affine_inverse() * pose)
+			var tex: Texture2D = echo.tex
+			draw_texture(tex, -tex.get_size()*0.5, Color(0.39, 1.0, 0.93, 0.35*weight))
+			draw_set_transform_matrix(Transform2D.IDENTITY)
+			for i: int in [-1,1]:
+				var edge := origin + Vector2(0, i*14)
+				draw_line(edge, edge - Vector2(echo.side*(25+9*i), i*2), Color(0.71,1,0.95,weight*0.67), 1.8, true)
+		else:
+			var axis := fighter.velocity.normalized()
+			draw_line(origin, origin-axis*20.0, Color(1,0.8,0.31,weight*0.54), 5.0*weight, true)
