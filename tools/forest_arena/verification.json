@@ -325,6 +325,25 @@
       "godot": true
     },
     {
+      "id": "forest_practice",
+      "command": [
+        "godot",
+        "--headless",
+        "--fixed-fps",
+        "60",
+        "--path",
+        ".",
+        "--script",
+        "res://tests/forest_practice.gd"
+      ],
+      "suites": [
+        "combat",
+        "presentation",
+        "battle-ui"
+      ],
+      "godot": true
+    },
+    {
       "id": "two_fighter_combat_boundaries",
       "command": [
         "godot",
