@@ -1,0 +1,9 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Only the API service account (IAM) can access the test database.
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}

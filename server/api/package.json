@@ -6,9 +6,12 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && cp src/profile_catalog.json dist/src/profile_catalog.json",
     "start": "node dist/server.js",
-    "test": "npm run build && node --test dist/tests/*.test.js"
+    "test": "npm run build && node --test dist/tests/*.test.js",
+    "start:cloud": "node dist/src/cloud/server.js"
   },
   "dependencies": {
+    "@google-cloud/firestore": "9.1.0",
+    "firebase-admin": "14.7.0",
     "pg": "8.16.3"
   },
   "devDependencies": {
@@ -18,5 +21,8 @@
   },
   "engines": {
     "node": ">=22"
+  },
+  "overrides": {
+    "@firebase/database-types": "1.0.22"
   }
 }
