@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Forest Arena · 캐릭터별 프리셋</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#102728;color:#fff3d2;font:16px/1.5 -apple-system,"Apple SD Gothic Neo",sans-serif;word-break:keep-all}
+main{margin:auto;max-width:1310px;padding:24px}header,aside{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}header{margin-bottom:16px}
+h1{font-size:24px;margin:0}small{display:block;color:#f5c57c;letter-spacing:.18em;font:bold 12px/1.7 system-ui}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}a{color:#ffedbe}
+nav a{text-decoration:none;overflow:hidden;background:#1b393b;border:1px solid #526463;border-radius:12px;display:flex;flex-direction:column}
+a:hover,a:focus-visible{color:#fff;border-color:#ffc963}
+figure{margin:0;width:100%;position:relative;overflow:hidden;aspect-ratio:328/386}
+figure img{position:absolute;width:390.243902%;left:-42.682927%;top:-56.217617%}
+b{text-align:center;font-size:19px;padding:8px}
+p{color:#bfdbd6;font-size:14px;max-width:780px}
+aside a{margin-right:14px;text-underline-offset:5px}
+button{border:1px solid #a5c2bd;border-radius:9px;background:transparent;color:#ccdfd8;padding:8px 16px;font:600 15px system-ui;cursor:pointer}
+button[aria-pressed=true]{background:#ffe0a5;color:#293428;border-color:#ffe0a5}
+@media(max-width:780px){main{padding:16px}nav{grid-template-columns:1fr 1fr;gap:8px}b{font-size:16px}h1{font-size:20px}button{padding:6px 10px;font-size:13px}}
+</style>
+<main>
+<header><div><small>FOREST ARENA</small><h1>캐릭터별 프리셋</h1></div>
+<div><button aria-pressed="false" id="old">변경 전</button> <button aria-pressed="true" id="new">변경 후</button></div></header>
+<nav aria-label="전체 편성 화면">
+<a href="preset-ja-hyun.png"><figure><img src="preset-ja-hyun.png" alt="자현 전신"></figure><b>자현</b></a>
+<a href="preset-myo-ryung.png"><figure><img src="preset-myo-ryung.png" alt="묘령 전신"></figure><b>묘령</b></a>
+<a href="preset-yu-ran.png"><figure><img src="preset-yu-ran.png" alt="유란 전신"></figure><b>유란</b></a>
+<a href="preset-nabi.png"><figure><img src="preset-nabi.png" alt="나비 전신"></figure><b>나비</b></a>
+</nav>
+<aside><p>그림을 누르면 편성 화면 전체를 볼 수 있습니다. 묘령과 유란은 이전 저장 슬롯으로 확인했습니다. 나비는 기존 그림을 유지했습니다.</p>
+<div><a href="lobby.png">로비</a><a href="collection.png">도감</a></div></aside>
+</main>
+<script>
+function choose(old) {
+  document.getElementById('old').setAttribute('aria-pressed',old)
+  document.getElementById('new').setAttribute('aria-pressed',!old)
+  for (const link of document.links){
+    const file=link.getAttribute('href').split('/').pop()
+    link.href=(old?'../roster-preset-art/':'')+file
+    const img=link.querySelector('img')
+    if(img)img.src=link.href
+  }
+}
+document.getElementById('old').onclick=()=>choose(true)
+document.getElementById('new').onclick=()=>choose(false)
+if(location.search==='?before')choose(true)
+</script>
+</html>

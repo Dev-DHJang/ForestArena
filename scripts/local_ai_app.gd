@@ -8,6 +8,7 @@ const EXTRA_FIGHTER_SCENE := preload("res://scenes/fighters/ja_hyun_fighter.tscn
 const FORESTLIGHT := preload("res://scripts/forestlight_ui.gd")
 const MENU_ROUTER = preload("res://scripts/premium_menu/premium_menu_router.gd")
 const MENU_STORE = preload("res://scripts/premium_menu/local_menu_state_store.gd")
+const MENU_THEME = preload("res://scripts/premium_menu/premium_menu_theme.gd")
 const TRANSITION = preload("res://scripts/screen_transition.gd")
 const MENU09_MATCH = preload("res://scripts/menu09_match_view.gd")
 var async_navigation := false
@@ -189,6 +190,11 @@ func _new_page(title: String, background := true) -> void:
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 14)
 	scroll.add_child(body)
+	if screen == "first":
+		var brand := FORESTLIGHT.METAL.compact_logo()
+		brand.custom_minimum_size = Vector2(292, 52)
+		brand.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		body.add_child(brand)
 	_label(title, 32)
 	if not message.is_empty(): _label(message, 19)
 	message = ""
@@ -201,6 +207,7 @@ func _label(text: String, font_size := 22) -> Label:
 	label.text = text
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_size_override("font_size", roundi(font_size * _text_scale()))
+	if font_size >= 24: label.add_theme_font_override("font", FORESTLIGHT.METAL.font(FORESTLIGHT.METAL.HEADING))
 	body.add_child(label)
 	return label
 
@@ -237,7 +244,7 @@ func _log_button(button_ref: WeakRef) -> void:
 func _show_first() -> void:
 	if _queue_navigation("first", _show_first): return
 	screen = "first"
-	_new_page("Forest Arena · 첫 캐릭터 선택")
+	_new_page("첫 캐릭터 선택")
 	_label("함께 시작할 캐릭터 한 명을 받으세요. 다른 캐릭터도 상점에서 0원으로 구매할 수 있습니다.")
 	_character_cards(false, func(id: String) -> void:
 		if await _change_profile("grant_first", {"id": id}): _show_home()
@@ -264,7 +271,7 @@ func _character_cards(owned_only: bool, callback: Callable, compact := false) ->
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		frame.add_child(card)
 		var image := TextureRect.new()
-		image.texture = character.concept_image
+		image.texture = ForestArenaResources.load_texture(MENU_THEME.character_art_id(character.character_id))
 		image.custom_minimum_size = Vector2(166, 112 if compact else (126 if owned_only else 220))
 		image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -278,7 +285,7 @@ func _show_home() -> void:
 	_menu09_ready = false
 	screen = "home"
 	var home_message := message
-	_new_page("Forest Arena · 대전 로비", false)
+	_new_page("대전 로비", false)
 	menu09_match_view = MENU09_MATCH.new(self, "SCR_03_Lobby")
 	menu09_match_view.lobby(home_message)
 

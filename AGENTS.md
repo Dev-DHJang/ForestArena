@@ -18,3 +18,8 @@
 - `ForestArenaResources`와 `forest_arena/data/resource_registry.json`의 논리 ID만 사용하고 기존 승인 캐릭터·생성 UI 자산을 대체하지 않는다.
 - 리소스 또는 이를 사용하는 Godot UI 변경 뒤 `python3 tools/forest_arena/verify_godot_resources.py --project-root .`를 실행한다. 변경 관련 검사에 포함돼 통과했으면 별도로 반복하지 않는다.
 <!-- FOREST_ARENA_GODOT:END -->
+
+## 새 채팅과 공통 모듈
+
+- 기본 루트는 `/Volumes/SSD-P9/workspace/ForestArena`이다. 새 채팅에서도 `git rev-parse --show-toplevel --git-common-dir`로 이 저장소인지 확인하고 해당 체크아웃을 기준으로 작업한다. 기존 전용 Git 작업 폴더 절차를 유지하고 작업 폴더를 기본 루트로 재등록하지 않는다.
+- 로그인·저장·결제 등 공통 작업은 `/Volumes/SSD-P9/workspace/CommonGameDev/README.md`를 먼저 확인한다. 필요한 모듈만 버전을 지정해 가져오고 게임별 Firebase 설정과 데이터는 분리한다. 공통 폴더로 작업 루트를 바꾸지 않는다.

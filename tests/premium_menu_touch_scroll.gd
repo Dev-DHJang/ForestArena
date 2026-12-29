@@ -54,6 +54,8 @@ func run() -> void:
 		var grids := scroll.find_children("*", "GridContainer", true, false)
 		check(not grids.is_empty(), "production shop exposes a native grid for the crowded fixture")
 		if not grids.is_empty():
+			for card in grids[0].get_children():
+				check(card.mouse_filter == Control.MOUSE_FILTER_PASS, "Android finger drag reaches the product list")
 			for ignored: int in 12: app.menu_router.view.call("_card", app.catalog.product("nabi"), grids[0])
 		await settle()
 		check(scroll.get_v_scroll_bar().max_value > scroll.size.y, "crowded fixture actually overflows")

@@ -1,5 +1,7 @@
 class_name ScreenTransition
 extends CanvasLayer
+
+const METAL = preload("res://scripts/ui/metal_ui.gd")
 ## A transparent input blocker starts immediately; the bar appears only after 150 ms.
 signal failed
 signal settled
@@ -44,6 +46,7 @@ func _ready() -> void:
 	bar.custom_minimum_size = Vector2(480, 18)
 	bar.show_percentage = false
 	bar.max_value = 1.0
+	METAL.progress(bar)
 	panel.add_child(bar)
 	actions = HBoxContainer.new()
 	actions.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -51,6 +54,7 @@ func _ready() -> void:
 	for label: String in ["다시 시도", "이전 화면"]:
 		var button := Button.new()
 		button.text = label
+		METAL.apply(button, "primary" if label == "다시 시도" else "secondary")
 		button.custom_minimum_size = Vector2(180, 58)
 		actions.add_child(button)
 		button.pressed.connect(func() -> void:

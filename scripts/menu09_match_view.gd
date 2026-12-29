@@ -1,8 +1,9 @@
 class_name Menu09MatchView
 extends RefCounted
+
+const METAL = preload("res://scripts/ui/metal_ui.gd")
 ## Native presentation for the approved lobby and match preparation. The app owns play and LAN.
 const STYLE = preload("res://scripts/premium_menu/premium_menu_theme.gd")
-const ART_PREFIX := "fa.ui.menu.v07.character."
 const BG_ID := "fa.ui.menu.v07.background.character-room"
 const SIZE := Vector2(1280, 720)
 var app: Node
@@ -23,7 +24,7 @@ func _init(owner: Node, canonical_id: String, footer_top := 586.0) -> void:
 	page.add_child(background)
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var atmosphere := ColorRect.new()
-	atmosphere.color = Color(STYLE.BG, 0.65)
+	atmosphere.color = Color(STYLE.BG, 0.22 if app.screen == "home" else 0.35)
 	atmosphere.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	page.add_child(atmosphere)
 	atmosphere.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -36,8 +37,11 @@ func _init(owner: Node, canonical_id: String, footer_top := 586.0) -> void:
 	page.resized.connect(_fit)
 	_fit()
 	_fit.call_deferred()
-	fill(Rect2(0, 0, 1280, 108), Color(STYLE.BG, 0.94))
-	fill(Rect2(0, footer_top, 1280, 720 - footer_top), Color(STYLE.BG, 0.94))
+	var top := 596.0 if app.screen == "home" else footer_top
+	fill(Rect2(0, 0, 1280, 106), Color(STYLE.BG, 0.91))
+	fill(Rect2(0, 106, 1280, 2), Color("dac083bd"))
+	fill(Rect2(0, top, 1280, 720 - top), Color(STYLE.BG, 0.93))
+	fill(Rect2(0, top, 1280, 2), Color("dac083bd"))
 
 func _fit() -> void:
 	if not is_instance_valid(canvas) or not canvas.is_inside_tree(): return
@@ -59,11 +63,14 @@ func fill(area: Rect2, color: Color) -> void:
 
 func label(text: String, area: Rect2, font_size := 20, color := STYLE.TEXT, align := HORIZONTAL_ALIGNMENT_LEFT, parent: Control = null) -> Label:
 	var node := Label.new()
+	node.size = area.size
 	node.text = text
 	node.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	node.horizontal_alignment = align
 	node.add_theme_font_size_override("font_size", roundi(font_size * app._text_scale()))
+	if font_size >= 22 or color == STYLE.GOLD:
+		node.add_theme_font_override("font", METAL.font(METAL.HEADING))
 	node.add_theme_color_override("font_color", color)
 	(parent if parent != null else canvas).add_child(node)
 	place(node, area)
@@ -92,14 +99,9 @@ func button(text: String, callback: Callable, area: Rect2, primary := false, dis
 	node.custom_minimum_size = Vector2(72, 72)
 	node.clip_text = true
 	node.add_theme_font_size_override("font_size", roundi(font_size * app._text_scale()))
-	node.add_theme_stylebox_override("normal", STYLE.surface(primary, primary))
-	node.add_theme_stylebox_override("hover", STYLE.surface(true, primary))
-	node.add_theme_stylebox_override("pressed", STYLE.surface(true, true))
-	node.add_theme_stylebox_override("disabled", STYLE.surface())
-	node.add_theme_stylebox_override("focus", STYLE.surface(true))
-	node.add_theme_color_override("font_color", STYLE.BG if primary else STYLE.TEXT)
-	node.add_theme_color_override("font_hover_color", STYLE.BG if primary else STYLE.GOLD)
-	node.add_theme_color_override("font_focus_color", STYLE.BG if primary else STYLE.GOLD)
+	if text == "나가기": METAL.apply(node, "danger")
+	elif primary: METAL.apply(node, "primary")
+	elif text == "←": METAL.apply(node, "tool")
 	place(node, area)
 	return node
 
@@ -135,53 +137,95 @@ func close_overlay() -> bool:
 	overlay = null
 	return true
 
+func _tool(text: String, action: Callable, x: float, glyph: String) -> void:
+	var node := button(text, action, Rect2(x, 12, 78, 82), false, false, 17)
+	METAL.apply(node, "utility")
+	var icon := TextureRect.new()
+	icon.texture = METAL.illustration(glyph)
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	node.add_child(icon)
+	place(icon, Rect2(17, 4, 44, 44))
+
+func _lobby_header() -> void:
+	_tool("프로필", app._show_premium_menu.bind("profile"), 64, "profile")
+	var player := label(String(app.store.data.nickname), Rect2(156, 18, 290, 40), 26)
+	player.autowrap_mode = TextServer.AUTOWRAP_OFF
+	player.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	player.clip_text = true
+	label("조약돌 —    무지개돌 —", Rect2(156, 57, 295, 36), 17, STYLE.MUTED)
+	var logo := METAL.compact_logo()
+	canvas.add_child(logo)
+	place(logo, Rect2(502, 11, 276, 84))
+	if not app.demo_mode:
+		var save := button("저장 모드 · " + ("로컬 DB" if app.db_mode else "기기 저장"), app._show_db_connection, Rect2(790, 17, 188, 72), false, false, 15)
+		METAL.apply(save, "compact")
+	_tool("공지", app._show_premium_menu.bind("notices"), 978, "bell")
+	_tool("우편", app._show_premium_menu.bind("mail"), 1058, "mail")
+	_tool("설정", app._show_premium_menu.bind("settings", {"category": "effects"}), 1138, "gear")
+
+func _loadout(character: Dictionary) -> void:
+	var plate := panel(Rect2(64, 182, 278, 340))
+	plate.name = "LobbyLoadout"
+	var box := STYLE.surface()
+	box.bg_color = Color("122f31dd")
+	box.border_color = Color("c8aa69be")
+	box.set_corner_radius_all(20)
+	plate.add_theme_stylebox_override("panel", box)
+	label("나의 편성", Rect2(80, 205, 246, 36), 21, STYLE.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+	fill(Rect2(100, 248, 206, 1), Color("d6bd8077"))
+	label(String(character.get("name", "")), Rect2(80, 261, 246, 60), 36, STYLE.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	var equipment: Dictionary = app.catalog.product(String(app.store.data.selected_accessory))
+	label("신기 · " + String(equipment.get("name", "미장착")), Rect2(76, 315, 254, 44), 20, STYLE.MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+	var preset := button("프리셋", app._show_premium_menu.bind("preset"), Rect2(86, 358, 234, 72), false, false, 21)
+	var access := button("접근성 설정", app._show_accessibility, Rect2(86, 430, 234, 72), false, false, 21)
+	# The visible button can be shorter than the 72 unit hit area.
+	for node: Button in [preset, access]:
+		METAL.apply(node, "compact")
+
+func _play_list() -> void:
+	var actions := [
+		["일반대전", "duel", app._show_mode_select, 32],
+		["랭킹대전", "crown", app._show_rank_lobby, 24],
+		["LAN 1:1 · 같은 Wi-Fi", "network", app._open_lan_direct, 18],
+		["오프라인 대전", "shield", app._open_offline_direct, 23],
+		["스토리 모드", "book", app._open_local_prepare.bind(LocalMatchConfig.Mode.STORY), 23],
+	]
+	var top := 139
+	for i in actions.size():
+		var item: Array = actions[i]
+		var height := 96 if i == 0 else 72
+		var node := button(item[0], item[2], Rect2(908, top, 308, height), i == 0, false, item[3])
+		if i != 0: METAL.apply(node, "battle")
+		METAL.icon(node, item[1], 65 if i == 0 else 46)
+		top += height + 10
+
 func lobby(notice: String) -> void:
 	var selected_id := String(app.store.data.selected_character)
-	var character: Dictionary = app.catalog.product(selected_id)
-	var nickname := String(app.store.data.nickname)
-	var portrait := art(ART_PREFIX + selected_id, Rect2(373, 108, 517, 448))
+	var portrait := art(STYLE.character_art_id(selected_id), Rect2(382, 112, 516, 466))
 	portrait.name = "LobbyCharacter"
-	button("프로필", app._show_premium_menu.bind("profile"), Rect2(64, 24, 84, 72), false, false, 17)
-	label(nickname, Rect2(162, 28, 270, 38), 22)
-	label("대표 캐릭터 · " + String(character.get("name", "")), Rect2(162, 65, 270, 30), 16, STYLE.MUTED)
-	label("FOREST ARENA", Rect2(445, 43, 200, 34), 22, STYLE.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-	label("조약돌 —    무지개돌 —", Rect2(659, 45, 294, 36), 18, STYLE.MUTED)
-	button("공지", app._show_premium_menu.bind("notices"), Rect2(984, 24, 72, 72), false, false, 18)
-	button("우편", app._show_premium_menu.bind("mail"), Rect2(1064, 24, 72, 72), false, false, 18)
-	button("설정", app._show_premium_menu.bind("settings", {"category": "effects"}), Rect2(1144, 24, 72, 72), false, false, 18)
-	label("FOREST ADVENTURE", Rect2(64, 134, 316, 26), 16, STYLE.MINT)
-	label("숲에서 만나는\n새로운 한 판", Rect2(64, 167, 321, 94), 30)
-	button("스토리 모드", app._open_local_prepare.bind(LocalMatchConfig.Mode.STORY), Rect2(64, 265, 265, 72))
-	label("나의 편성", Rect2(64, 351, 260, 28), 18, STYLE.GOLD)
-	label(String(character.get("name", "")), Rect2(64, 382, 260, 36), 23)
-	var equipment: Dictionary = app.catalog.product(String(app.store.data.selected_accessory))
-	label("신기 · " + String(equipment.get("name", "미장착")), Rect2(64, 424, 300, 32), 19, STYLE.MUTED)
-	button("프리셋", app._show_premium_menu.bind("preset"), Rect2(64, 475, 116, 72), false, false, 17)
-	button("접근성 설정", app._show_accessibility, Rect2(190, 475, 160, 72), false, false, 17)
+	_lobby_header()
+	_loadout(app.catalog.product(selected_id))
+	_play_list()
 	if not notice.is_empty():
-		label(notice, Rect2(65, 550, 720, 37), 15, STYLE.MINT)
-	elif not app.demo_mode:
-		label("저장 · " + ("로컬 DB" if app.db_mode else "기기 저장"), Rect2(65, 550, 325, 30), 15, STYLE.MUTED)
-	label("대전을 시작하세요", Rect2(912, 132, 304, 33), 19, STYLE.GOLD)
-	button("일반대전", app._show_mode_select, Rect2(912, 173, 304, 112), true, false, 31)
-	label("AI · 자동 매칭 · 로비", Rect2(924, 294, 292, 30), 18, STYLE.MUTED)
-	button("랭킹대전", app._show_rank_lobby, Rect2(912, 332, 304, 76), false, false, 25)
-	button("LAN 1:1 · 같은 Wi-Fi", app._open_lan_direct, Rect2(912, 420, 304, 72), false, false, 18)
-	button("오프라인 대전", app._open_offline_direct, Rect2(912, 504, 304, 72), false, false, 20)
-	if not app.demo_mode:
-		button("저장 모드 · " + ("로컬 DB" if app.db_mode else "기기 저장"), app._show_db_connection, Rect2(415, 504, 282, 72), false, false, 18)
+		var message := label(notice, Rect2(64, 532, 816, 58), 17, STYLE.MINT)
+		message.add_theme_stylebox_override("normal", STYLE.surface())
 	var nav := Control.new()
 	nav.name = "LobbyNavigation"
 	canvas.add_child(nav)
-	place(nav, Rect2(64, 613, 1152, 75))
+	place(nav, Rect2(64, 611, 1152, 88))
 	var items := [
-		["상점", "shop", {}], ["캐릭터", "character_collection", {}],
-		["신기", "accessory_collection", {}], ["미션", "mission", {}],
-		["업적", "mission", {"category": "achievement"}], ["친구", "social", {}],
+		["상점", "shop", {}, "shop"], ["캐릭터", "character_collection", {}, "armor"],
+		["신기", "accessory_collection", {}, "gem"], ["미션", "mission", {}, "quest"],
+		["업적", "mission", {"category": "achievement"}, "cup"], ["친구", "social", {}, "people"],
 	]
-	for index: int in items.size():
+	for index in items.size():
 		var item: Array = items[index]
-		button(item[0], app._show_premium_menu.bind(item[1], item[2]), Rect2(index * 193, 0, 182, 75), false, false, 16 if index == 0 else 18, nav)
+		var entry := button(item[0], app._show_premium_menu.bind(item[1], item[2]), Rect2(index * 192 + 2, 0, 188, 88), false, false, 23, nav)
+		METAL.apply(entry, "nav")
+		METAL.icon(entry, item[3], 57)
+		if index > 0: fill(Rect2(64 + index * 192, 632, 1, 46), Color("dec18377"))
 
 func modes() -> void:
 	heading("일반대전", "AI, 인터넷 1:1, 로비에서 대전 방식을 선택하세요" if app.cloud_menu != null else "AI, 자동 매칭, 로비에서 대전 방식을 선택하세요", app._show_home)
@@ -194,9 +238,11 @@ func modes() -> void:
 		cards[1] = ["인터넷 1:1", "비공개 시험 · 초대 코드로 대전해요.", app.cloud_menu.login]
 	for index: int in cards.size():
 		var card: Array = cards[index]
-		var x := 64.0 + index * 388.0
-		button(card[0], card[2], Rect2(x, 169, 376, 288), index == 0, false, 31)
-		label(card[1], Rect2(x + 12, 477, 352, 67), 19, STYLE.MUTED)
+		var x := 92.0 + index * 376.0
+		var tile := button(card[0], card[2], Rect2(x, 194, 344, 224), index == 0, false, 31)
+		if index != 0: METAL.apply(tile, "battle")
+		METAL.icon(tile, ["cpu", "duel", "people"][index], 104, true)
+		label(card[1], Rect2(x, 440, 344, 90), 19, STYLE.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 	label("개인전 · 팀전은 방 목록에서 준비할 수 있어요.", Rect2(64, 626, 1152, 44), 19, STYLE.MUTED)
 
 func rooms(notice: String) -> void:
@@ -205,9 +251,8 @@ func rooms(notice: String) -> void:
 	for index: int in filters.size():
 		var value: String = filters[index]
 		var filter := button(value, app._select_menu09_room_filter.bind(value), Rect2(64 + index * 142, 129, 132, 72), false, false, 19)
-		if value == app.menu09_room_filter:
-			filter.text += " ✓"
-			filter.add_theme_stylebox_override("normal", STYLE.surface(true))
+		METAL.apply(filter, "tab", value == app.menu09_room_filter)
+		if value == app.menu09_room_filter: filter.text += " ✓"
 	panel(Rect2(64, 216, 794, 278))
 	label("제목 · 대전 방식", Rect2(86, 235, 433, 32), 18, STYLE.MUTED)
 	label("인원        상태", Rect2(630, 235, 208, 32), 18, STYLE.MUTED)
@@ -273,7 +318,7 @@ func roster(config: LocalMatchConfig, lan := false) -> void:
 
 func member_card(area: Rect2, id: String, role: String, player_name: String) -> void:
 	label(role, Rect2(area.position + Vector2(12, 8), Vector2(166, 32)), 16, STYLE.GOLD)
-	art(ART_PREFIX + id, Rect2(area.position + Vector2(59, 35), Vector2(72, 83)))
+	art(STYLE.character_art_id(id), Rect2(area.position + Vector2(59, 35), Vector2(72, 83)))
 	label(player_name, Rect2(area.position + Vector2(8, 120), Vector2(174, 32)), 17, STYLE.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 
 func room_settings() -> VBoxContainer:

@@ -28,8 +28,12 @@ func _initialize() -> void:
 	if not terrain.visible or terrain.texture == null: failures.append("expanded five-surface terrain image was not applied")
 	elif terrain.texture.resource_path != resources.resource_path(controller.stage_data.terrain_asset_id): failures.append("stage terrain logical ID was not applied")
 	if hud_panel.texture == null: failures.append("HUD panel resource was not applied")
-	var restart_style := restart.get_theme_stylebox("normal") as StyleBoxTexture
-	if restart_style == null or restart_style.texture == null: failures.append("restart button resource was not applied")
+	for state: String in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var plate := restart.get_theme_stylebox(state)
+		if plate.get("family") != "primary" or plate.get("state") != state:
+			failures.append("restart button metal style is missing for " + state)
+		elif state != "focus" and not plate.get("finish") is GradientTexture2D:
+			failures.append("restart metal texture is missing for " + state)
 	if dpad_visual.texture == null or dash_visual.texture == null: failures.append("touch control resources were not applied")
 	if not (dash_visual.get_child(0) is Label) or (dash_visual.get_child(0) as Label).text != "DASH":
 		failures.append("action button label is not native Godot text")

@@ -21,11 +21,16 @@ func run() -> void:
  check(touch._movement_pointer==1 and not Input.is_action_pressed(&'move_left'),'second movement finger cannot steal neutral owner')
  touch._drag_owned(1,right)
  check(Input.is_action_pressed(&'move_right'),'owned thumb drag produces cardinal direction')
+ var attack_visual: TextureRect = touch._action_visuals[&'attack_light']
+ var idle_finish := attack_visual.material
  touch._assign(3,attack.get_center())
+ check(attack_visual.material != idle_finish and attack_visual.material.get_shader_parameter("pressed"),'contact changes the button finish')
+ check(touch.diagnostic_regions()[&'attack_light']==attack,'pressed finish keeps the hit region')
  check(Input.is_action_pressed(&'move_right') and Input.is_action_pressed(&'attack_light'),'physical movement and attack contacts coexist')
  touch._drag_owned(3,Vector2.ZERO)
  check(Input.is_action_pressed(&'attack_light'),'action pointer remains owned outside button')
  touch._release(3)
+ check(attack_visual.material == idle_finish,'release restores the neutral finish')
  check(not Input.is_action_pressed(&'attack_light') and Input.is_action_pressed(&'move_right'),'action release preserves owned movement')
  touch._drag_owned(1,attack.get_center())
  check(not Input.is_action_pressed(&'attack_light'),'movement thumb cannot turn into attack when leaving joystick')

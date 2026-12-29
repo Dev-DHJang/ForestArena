@@ -1,6 +1,8 @@
 class_name PremiumMenuView
 extends Control
 
+const METAL = preload("res://scripts/ui/metal_ui.gd")
+
 signal action(action_id: String, payload: Dictionary)
 const STYLE = preload("res://scripts/premium_menu/premium_menu_theme.gd")
 const LIFE = preload("res://scripts/premium_menu/menu09_life.gd")
@@ -22,6 +24,14 @@ const SCREENS := {
 	"profile": ["SCR_24_Profile", "프로필", "나의 기록 / PROFILE", "observatory"],
 	"settings": ["EXT_06_GeneralSettings", "일반 설정", "설정 / SETTINGS", "archive"],
 	"controls": ["CBT_08_Settings", "조작 설정", "설정 / CONTROLS", "archive"],
+}
+# One row per task. Keep the original menu IDs for routing and accessibility.
+const MENU_ICONS := {
+	"character_collection": "armor", "accessory_collection": "gem", "preset": "shield",
+	"character_detail": "profile", "accessory_detail": "gem", "collection": "book",
+	"shop": "shop", "mission": "quest", "rank": "crown",
+	"social": "people", "mail": "mail", "notices": "bell",
+	"profile": "profile", "settings": "gear", "controls": "cpu",
 }
 const ACTION_NAMES := {"light": "약공격", "heavy": "강공격", "special": "특수 기술", "ultimate": "궁극기", "attack_light": "약공격", "attack_heavy": "강공격", "attack_special": "특수 기술", "attack_ultimate": "궁극기"}
 var app: Node
@@ -108,7 +118,7 @@ func _layout_shell() -> void:
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var veil := ColorRect.new()
-	veil.color = Color(STYLE.BG, 0.42)
+	veil.color = Color(STYLE.BG, 0.28)
 	veil.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(veil)
 	veil.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -120,11 +130,11 @@ func _layout_shell() -> void:
 	content.offset_right = 640
 	content.offset_top = -360
 	content.offset_bottom = 360
-	_rect(Color(STYLE.BG, 0.88), Rect2(0, 0, 1280, 128), content)
-	_rect(Color(STYLE.BG, 0.91), Rect2(0, 608, 1280, 112), content)
+	_rect(Color(STYLE.BG, 0.86), Rect2(0, 0, 1280, 128), content)
+	_rect(Color(STYLE.BG, 0.86), Rect2(0, 608, 1280, 112), content)
 	var back := _button("뒤로", "back", {}, content)
 	_place(back, Rect2(64, 32, 100, 72))
-	back.icon = ForestArenaResources.load_texture("fa.ui.menu.v07.icon.arrow")
+	back.icon = METAL.glyph("back", 22)
 	back.expand_icon = true
 	back.add_theme_constant_override("icon_max_width", 22)
 	_label(String(SCREENS[state.id][2]), content, 16, STYLE.GOLD, Rect2(184, 32, 750, 26))
@@ -198,11 +208,8 @@ func _label(text: String, parent: Node, font_size := 20, color := STYLE.TEXT, ar
 	var node := Label.new()
 	node.text = text
 	node.add_theme_font_size_override("font_size", roundi(font_size * text_scale))
-	if font_size >= 28:
-		var font := FontVariation.new()
-		font.base_font = (theme.default_font as FontVariation).base_font if theme.default_font is FontVariation else theme.default_font
-		font.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 700}
-		node.add_theme_font_override("font", font)
+	if font_size >= 23:
+		node.add_theme_font_override("font", METAL.font(METAL.HEADING))
 	node.add_theme_color_override("font_color", color)
 	node.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	node.mouse_filter = MOUSE_FILTER_IGNORE
@@ -217,8 +224,11 @@ func _button(text: String, id: String, payload: Dictionary, parent: Node, select
 	node.disabled = disabled
 	node.set_meta("qa_id", "menu/%s/%s" % [state.id, id])
 	node.set_meta("menu_action", id)
-	if selected or primary: node.add_theme_stylebox_override("normal", STYLE.surface(selected, primary))
-	if primary: node.add_theme_color_override("font_color", STYLE.BG)
+	var role := "primary" if primary else "secondary"
+	if id in ["confirm_remove", "remove", "mail_delete", "mail_delete_all"]: role = "danger"
+	elif id in ["back", "all_menu"]: role = "tool"
+	elif selected or id in ["draft", "category", "update", "rank_scope"]: role = "tab"
+	METAL.apply(node, role, selected)
 	node.pressed.connect(func() -> void:
 		ForestArenaAudio.play_event(&"ui_back" if id == "back" else &"ui_select", {})
 		action.emit(id, payload))
@@ -275,6 +285,8 @@ func _tabs(labels: Array, key: String, parent: Node, selected: String) -> HBoxCo
 func _texture(id: String, parent: Node, area: Rect2) -> TextureRect:
 	var node := TextureRect.new()
 	node.texture = ForestArenaResources.load_texture(id)
+	if id.begins_with("fa.ui.character."):
+		node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	node.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	node.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	node.mouse_filter = MOUSE_FILTER_IGNORE
@@ -407,7 +419,7 @@ func _character() -> void:
 	var selectable: bool = app.catalog.is_playable_character(StringName(id))
 	_label(character.display_name, main, 34, STYLE.TEXT, Rect2(0, 0, 442, 48))
 	_label(character.combat_role, main, 20, STYLE.MINT, Rect2(0, 46, 442, 32))
-	_texture("fa.ui.menu.v07.character." + id, main, Rect2(0, 76, 450, 278))
+	_texture(STYLE.character_art_id(id), main, Rect2(0, 76, 450, 278))
 	var tabs := VBoxContainer.new()
 	main.add_child(tabs)
 	_place(tabs, Rect2(462, 0, 140, 288))
@@ -442,7 +454,8 @@ func _character() -> void:
 		if not active and state.get("preset_edit", false): continue
 		var row := _button(String(item.name), "update", {"selected_id": item.id, "browse_only": not active, "detail_scroll": 0, "story_page": 0, "technique": "light"}, roster, item.id == id)
 		row.size_flags_horizontal = SIZE_EXPAND_FILL
-		row.icon = ForestArenaResources.load_texture("fa.ui.menu.v07.character." + String(item.id))
+		row.icon = ForestArenaResources.load_texture(STYLE.character_art_id(String(item.id)))
+		row.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		row.expand_icon = true
 		row.add_theme_constant_override("icon_max_width", 60)
 		row.set_meta("qa_id", "menu/%s/%s/%s" % [state.id, "character" if active else "preview", item.id])
@@ -612,6 +625,8 @@ func _card(item: Dictionary, parent: Node, selected := false, behavior := "shop"
 	var target := "shop_detail" if behavior == "shop" else "collection_detail"
 	var card := _button("", "open", {"id": target, "params": {"product_id": item.id, "technique": "light", "detail_scroll": 0}}, parent, selected)
 	card.custom_minimum_size = Vector2(276, 312)
+	# Let the parent ScrollContainer take over a drag starting on the card.
+	card.mouse_filter = MOUSE_FILTER_PASS
 	card.size_flags_horizontal = SIZE_EXPAND_FILL
 	card.set_meta("qa_id", ("menu/shop/detail/" if behavior == "shop" else "menu/collection/read/") + String(item.id))
 	var margin := MarginContainer.new()
@@ -624,7 +639,9 @@ func _card(item: Dictionary, parent: Node, selected := false, behavior := "shop"
 	column.mouse_filter = MOUSE_FILTER_IGNORE
 	margin.add_child(column)
 	var icon := TextureRect.new()
-	icon.texture = ForestArenaResources.load_texture("fa.ui.menu.v07.character." + String(item.id) if item.kind == "character" else _accessory_icon(item.id))
+	icon.texture = ForestArenaResources.load_texture(STYLE.character_art_id(String(item.id)) if item.kind == "character" else _accessory_icon(item.id))
+	if item.kind == "character":
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.custom_minimum_size.y = 94
@@ -651,7 +668,7 @@ func _presets() -> void:
 		button.size_flags_horizontal = SIZE_EXPAND_FILL
 		button.set_meta("qa_id", "menu/preset/slot/%d" % index)
 	var character: String = String(preset.get("character", ""))
-	if app.catalog.contains(character, "character"): _texture("fa.ui.menu.v07.character." + character, main, Rect2(25, 84, 430, 372))
+	if app.catalog.contains(character, "character"): _texture(STYLE.character_art_id(character), main, Rect2(25, 84, 430, 372))
 	else: _label("빈 편성\n캐릭터를 골라 주세요", main, 28, STYLE.MUTED, Rect2(60, 200, 350, 130))
 	var right := _panel_column(main, Rect2(494, 84, 658, 372))
 	_label("%02d  숲으로 향하는 동료" % (preset_index + 1), right, 29, STYLE.GOLD)
@@ -704,7 +721,7 @@ func _product_detail() -> void:
 	var active: bool = app.catalog.is_playable_product(id)
 	var is_character: bool = item.kind == "character"
 	_label(_product_name(id), main, 34, STYLE.TEXT, Rect2(0, 0, 358, 48))
-	_texture("fa.ui.menu.v07.character." + id if is_character else _accessory_icon(id), main, Rect2(0, 60, 358, 392))
+	_texture(STYLE.character_art_id(id) if is_character else _accessory_icon(id), main, Rect2(0, 60, 358, 392))
 	var details := _panel_column(main, Rect2(374, 0, 290, 456))
 	_label(item.description, details, 20, STYLE.MUTED)
 	_label(_owned_label(id) if active else "소개용 · 현재 경기 비활성", details, 19, STYLE.MINT)
@@ -863,7 +880,7 @@ func _display_time(value: Variant) -> String:
 
 func _profile() -> void:
 	var selected: String = String(app.store.data.selected_character)
-	if app.catalog.contains(selected, "character"): _texture("fa.ui.menu.v07.character." + selected, main, Rect2(32, 0, 400, 456))
+	if app.catalog.contains(selected, "character"): _texture(STYLE.character_art_id(selected), main, Rect2(32, 0, 400, 456))
 	var right := _panel_column(main, Rect2(486, 0, 666, 456))
 	_label(String(app.store.data.nickname), right, 32)
 	_label("현재 캐릭터 · " + _product_name(selected), right, 23, STYLE.GOLD)
@@ -1006,7 +1023,7 @@ func _choices(title: String, key: String, options: Array, value: Variant, parent
 		button.set_meta("qa_id", "menu/%s/draft/%s/%s" % [state.id, key, str(option[1])])
 		button.pressed.connect(func() -> void:
 			for child: Node in row.get_children():
-				(child as Button).add_theme_stylebox_override("normal", STYLE.surface(child == button))
+				METAL.apply(child as Button, "tab", child == button)
 				(child as Button).text = (child as Button).text.trim_suffix(" ✓") + (" ✓" if child == button else ""))
 
 func _minimap_preview(parent: Node) -> void:
@@ -1041,21 +1058,20 @@ func _draw_controls(settings: Dictionary) -> void:
 		child.queue_free()
 	var floating: bool = settings.joystick_mode == "floating"
 	_label("플로팅 · 첫 터치 위치" if floating else "고정 · 왼쪽 조이스틱", _controls_preview, 17, STYLE.MUTED, Rect2(0, 0, 380, 30))
-	var joystick := Panel.new()
-	var circle := STYLE.surface(true)
-	circle.set_corner_radius_all(60)
-	joystick.add_theme_stylebox_override("panel", circle)
-	_controls_preview.add_child(joystick)
-	_place(joystick, Rect2(88 if floating else 30, 46, 110, 110))
-	_label("＋", joystick, 38, STYLE.GOLD, Rect2(33, 20, 50, 62))
+	var alpha := 1.0 - float(settings.button_transparency) / 100.0
+	var joystick := _texture("fa.ui.forestlight.joystick.neutral", _controls_preview, Rect2(88 if floating else 30, 46, 110, 110))
+	joystick.material = METAL.touch_material(false, false, false, false)
+	joystick.modulate.a = alpha
 	for index: int in 4:
-		var button := Panel.new()
-		button.add_theme_stylebox_override("panel", STYLE.surface(true))
-		button.modulate.a = 1.0 - float(settings.button_transparency) / 100.0
-		_controls_preview.add_child(button)
 		var side: float = 64 * float(settings.button_scale)
-		_place(button, Rect2(330 + index * 104, 60 - index * 8, side, side))
-		_label(["점프", "약", "강", "특수"][index], button, 20, STYLE.GOLD, Rect2(12, 17, side - 24, 44))
+		var id := "fa.ui.forestlight.action.%s.default" % ["jump", "light", "heavy", "special"][index]
+		var button := _texture(id, _controls_preview, Rect2(330 + index * 104, 60 - index * 8, side, side))
+		button.modulate.a = alpha
+		button.material = METAL.touch_material(index == 3)
+		var caption := _label(["점프", "약", "강", "특수"][index], button, 17, STYLE.TEXT, Rect2(0, 0, side, side))
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+
 
 func update_preview(settings: Dictionary) -> void:
 	draft = settings
@@ -1067,14 +1083,14 @@ func update_preview(settings: Dictionary) -> void:
 
 func _all_menu() -> void:
 	if is_instance_valid(modal) or app.menu_router.busy or app.storage_busy: return
-	var column := _modal_shell("전체 메뉴", "원하는 메뉴를 선택하세요.")
+	var column := _modal_shell("전체 메뉴", "")
 	var grid := GridContainer.new()
 	grid.columns = 3
 	column.add_child(grid)
-	for id: String in SCREENS:
-		if id in ["shop_detail", "collection_detail"]: continue
+	for id: String in MENU_ICONS:
 		var button := _button(String(SCREENS[id][1]), "all_menu_entry", {}, grid, id == state.id)
 		button.size_flags_horizontal = SIZE_EXPAND_FILL
+		METAL.icon(button, MENU_ICONS[id], 40)
 		button.set_meta("qa_id", "menu/%s/open/%s" % [state.id, id])
 		button.pressed.connect(func() -> void:
 			close_modal()
@@ -1108,7 +1124,7 @@ func _modal_shell(title: String, body: String) -> VBoxContainer:
 	column.size_flags_horizontal = SIZE_EXPAND_FILL
 	scroll.add_child(column)
 	_label(title, column, 30, STYLE.GOLD)
-	_label(body, column, 21)
+	if not body.is_empty(): _label(body, column, 21)
 	return column
 
 func confirm(title: String, body: String, confirm_text: String, callback: Callable) -> void:

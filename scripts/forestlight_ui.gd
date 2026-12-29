@@ -1,6 +1,8 @@
 class_name ForestlightUi
 extends RefCounted
 
+const METAL = preload("res://scripts/ui/metal_ui.gd")
+
 const INK := Color("183d35")
 const LIGHT := Color("f4f9ee")
 
@@ -23,12 +25,7 @@ static func theme() -> Theme:
 		result.set_color("font_hover_color", kind, INK)
 		result.set_color("font_pressed_color", kind, INK)
 		result.set_color("font_disabled_color", kind, Color("718173"))
-	for kind: String in ["Button", "OptionButton"]:
-		for color_name: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-			result.set_color(color_name, kind, LIGHT)
-		for state: String in ["normal", "hover", "pressed", "disabled", "focus"]:
-			var visual := "pressed" if state == "pressed" else ("disabled" if state == "disabled" else ("selected" if state == "focus" else "default"))
-			result.set_stylebox(state, kind, style("secondary." + visual))
+	METAL.install(result)
 	result.set_stylebox("normal", "LineEdit", style("card.default"))
 	result.set_stylebox("focus", "LineEdit", style("card.selected"))
 	result.set_color("font_color", "PopupMenu", INK)
@@ -41,11 +38,9 @@ static func theme() -> Theme:
 	return result
 
 static func skin_button(button: Button, family := "secondary") -> void:
-	for state: String in ["normal", "hover", "pressed", "disabled", "focus"]:
-		var visual := "pressed" if state == "pressed" else ("disabled" if state == "disabled" else ("selected" if state == "focus" else "default"))
-		button.add_theme_stylebox_override(state, style(family + "." + visual))
-	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		button.add_theme_color_override(state, INK if family in ["primary", "card", "tab"] else LIGHT)
+	if button.text in ["대전 나가기", "대전 종료 · 준비 화면", "나가기"]:
+		family = "danger"
+	METAL.apply(button, family)
 
 static func image(parent: Node, name: String, asset: String) -> TextureRect:
 	var image := TextureRect.new()

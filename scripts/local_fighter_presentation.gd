@@ -2,6 +2,9 @@ extends Node2D
 ## Read-only presentation. Resource discovery stays outside combat calculations.
 const MANIFEST_PATH := "res://assets/character/manifest.json"
 const DISPLAY_LAYOUT_PATH := "res://forest_arena/data/character_display_layout_v01.json"
+# Fit the complete silhouette about the fighter origin, independently of the
+# approved per-sheet calibration. Attached claw trails share this transform.
+const NABI_WIDTH_RATIO := 0.90
 const STATE_MOTIONS := {
 	FighterController.State.RUN: &"run", FighterController.State.DASH: &"run",
 	FighterController.State.JUMP: &"jump", FighterController.State.FALL: &"jump", FighterController.State.FALLING_OUT: &"jump",
@@ -274,6 +277,9 @@ func sync_visual(delta: float) -> void:
 	var profile_id := fighter.runtime_profile.character_id
 	if profile_id != character_id:
 		character_id = profile_id
+		scale.x = NABI_WIDTH_RATIO if character_id == &"nabi" else 1.0
+		# The free-flying yo-yo stays circular and uses combat-space distances.
+		equipment_effects.scale.x = 1.0 / scale.x
 		_motions.clear()
 		_motion_layouts.clear()
 		_artwork_hashes.clear()
@@ -505,9 +511,9 @@ func sync_visual(delta: float) -> void:
 		var anchors: Array = drawing.get("frame_anchors", [])
 		if sprite.frame < anchors.size() and anchors[sprite.frame] is Dictionary and anchors[sprite.frame].has("equipment_hand"):
 			var point: Array = anchors[sprite.frame].equipment_hand
-			var offset := Vector2(float(point[0]) - 64.0, float(point[1]) - 64.0) * display_scale
+			var offset := Vector2(float(point[0]) - 64.0, float(point[1]) - 64.0)
 			if sprite.flip_h: offset.x = -offset.x
-			equipment_effects.hand_local = sprite.position + offset
+			equipment_effects.hand_local = equipment_effects.to_local(sprite.to_global(offset))
 			equipment_effects.has_hand_anchor = true
 
 
