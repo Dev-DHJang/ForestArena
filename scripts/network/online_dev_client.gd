@@ -1,5 +1,7 @@
 extends Node2D
 
+const METAL = preload("res://scripts/ui/metal_ui.gd")
+
 const PROTOCOL_VERSION := 1
 const MainScene = preload("res://scenes/main.tscn")
 const SESSION_PATH := "user://online_dev_session.json"
@@ -61,6 +63,7 @@ func _build_panel() -> void:
 	endpoint_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(endpoint_edit)
 	connect_button = Button.new()
+	METAL.apply(connect_button, "primary")
 	connect_button.text = "온라인 개발 연결"
 	connect_button.pressed.connect(_begin_connect)
 	row.add_child(connect_button)

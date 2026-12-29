@@ -68,7 +68,7 @@ for data_file in resource_registry.json audio_events_v01.json character_display_
 	fi
 done
 
-python3 - "$apk_path" <<'PYCODE'
+python3 - "$apk_path" "$(dirname "$0")/.." <<'PYCODE'
 import hashlib, json, sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as apk:
     names = set(apk.namelist())
@@ -83,6 +83,15 @@ with zipfile.ZipFile(sys.argv[1]) as apk:
     for asset in menu:
         path = "assets/" + asset["path"].removeprefix("res://")
         assert path in names or path + ".import" in names, "프리미엄 메뉴 파일 누락: " + asset["id"]
+    woodland = [asset for asset in registry["assets"] if ".woodland." in asset["id"]]
+    assert len(woodland) == 3, "메뉴 글꼴 또는 아이콘 등록 누락"
+    for asset in woodland:
+        path = "assets/" + asset["path"].removeprefix("res://")
+        assert path + ".import" in names, "메뉴 글꼴 또는 아이콘 패키지 누락: " + asset["id"]
+    for font_id in ["jua", "gowundodum"]:
+        license_path = f"forest_arena/assets/ui/woodland/{font_id}-OFL.txt"
+        with open(sys.argv[2] + "/" + license_path, "rb") as source:
+            assert apk.read("assets/" + license_path) == source.read(), "글꼴 라이선스 불일치: " + font_id
     manifest = json.loads(apk.read("assets/forest_arena/assets/ui/premium-menu-v07/manifest.json"))
     font = next(asset for asset in manifest["assets"] if asset["logical_id"].startswith("fa.font."))
     license_bytes = apk.read("assets/" + font["license_path"])

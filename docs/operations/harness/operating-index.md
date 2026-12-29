@@ -4,6 +4,8 @@
 
 ## 현재 단계
 
+- [2026-12-30 통합과 인계](../../../_workspace/chat-handoff/02_integration.md)에 메뉴·상점 반영 범위, 미승인 모션 검토 위치와 기기 재검사 항목을 정리했다. [검사 결과](../../../_workspace/chat-handoff/04_closeout.md)도 함께 확인한다.
+
 - Phase 5 기반 위에서 Phase 6 오프라인 흐름을 개발한다. 현재 경기·조작 기준은 [자현·나비 전투 v2](../../gameplay/two-fighter-combat-v2.md), 제품 범위는 [개발 순서](../../product/roadmap.md)와 승인 ADR을 따른다.
 - 승인된 자현 목도리3종·나비 체형18종은 PR112로 통합했다. 검사 범위와 기기 확인의 한계는 [캐릭터 표시 수정 기록](../../../_workspace/fighter-presentation-fixes/04_closeout.md)을 따른다. 과거 통과를 모든 모션·기기의 통과로 확대하지 않는다.
 - 실제 앱 메뉴는 [프리미엄 메뉴 런타임](../../ui/premium-menu-runtime-v07.md), 개발 서버 기능은 [메뉴 기능](../../ui/menu-features-v01.md)을 따른다. 별도 Penpot 설계의 완료 여부와 앱 구현 여부를 구분한다.

@@ -61,6 +61,9 @@ func _run() -> void:
 		fighter.add_child(presentation)
 		presentation.sync_visual(0.01)
 		_check(presentation.character_id == id, "appearance uses profile identity, not participant slot")
+		var expected_width := 0.9 if id == &"nabi" else 1.0
+		_check(presentation.scale.is_equal_approx(Vector2(expected_width, 1)), "%s silhouette preserves height and only Nabi narrows" % id)
+		_check(presentation.effects.global_scale.is_equal_approx(presentation.global_scale), "%s attached effects follow the body" % id)
 		_check(presentation.sprite.visible, "%s has visible approved sprite" % id)
 		# Newly registered spawn/idle drawings can use authored body roots instead
 		# of the legacy fixed 124px foot pivot. Check the selected real drawing.
@@ -240,6 +243,10 @@ func _run() -> void:
 			_check(legacy_before == fighter.snapshot(), "legacy travel fallback remains read-only")
 			presentation._motions[&"special_side"] = registered_special
 			presentation._motion_layouts[&"special_side"] = registered_layout
+			_check_nabi_equipment(fighter, presentation)
+			profile.character_id = &"ja-hyun"
+			presentation.sync_visual(0)
+			_check(presentation.scale.is_equal_approx(Vector2.ONE) and presentation.equipment_effects.scale.is_equal_approx(Vector2.ONE), "profile swap clears both width transforms")
 		fighter.free()
 	if failures.is_empty():
 		print("LOCAL_FIGHTER_PRESENTATION: PASS")
@@ -251,6 +258,45 @@ func _run() -> void:
 
 func _check(ok: bool, message: String) -> void:
 	if not ok: failures.append(message)
+
+
+func _check_nabi_equipment(fighter: FighterController, visual: Node2D) -> void:
+	var gear: Node2D = visual.equipment_effects
+	var sprite: AnimatedSprite2D = visual.sprite
+	var accessory := load("res://assets/loadouts/pebble_yoyo_accessory.tres") as AccessoryData
+	fighter.runtime_profile.active_ability = accessory.active_ability
+	fighter.active_attack = null
+	fighter.attack_travel_active = false
+	fighter.state = FighterController.State.EQUIPMENT
+	fighter.position = Vector2(250, 150)
+	var ability := accessory.active_ability
+	var durations := {"startup": ability.startup_ticks, "extend": ability.extend_ticks, "return": ability.return_ticks, "recovery": ability.recovery_ticks}
+	for facing: int in [-1, 1]:
+		fighter.facing = facing
+		fighter.equipment_facing = facing
+		fighter.equipment_position = fighter.global_position + Vector2(100 * facing, -38)
+		for airborne: bool in [false, true]:
+			fighter.equipment_airborne = airborne
+			fighter.equipment_tick = 0
+			for phase: String in durations:
+				fighter.equipment_phase = phase
+				for tick in int(durations[phase]):
+					fighter.equipment_phase_tick = tick
+					fighter.equipment_tick += 1
+					var before := fighter.snapshot()
+					visual.sync_visual(1.0 / 60.0)
+					# The preceding rush pose is still applied until the first equipment sync.
+					_check(gear.global_scale.is_equal_approx(fighter.global_scale), "yo-yo stays circular (%s tick %d, facing %d, airborne %s)" % [phase, tick, facing, airborne])
+					var hand: Array = visual._motion_layouts[sprite.animation].frame_anchors[sprite.frame].equipment_hand
+					var palm := Vector2((float(hand[0]) - 64) * facing, float(hand[1]) - 64)
+					_check(gear.has_hand_anchor and gear.to_global(gear.string_root()).is_equal_approx(sprite.to_global(palm)), "Nabi's string starts on the mirrored palm")
+					if phase == "extend":
+						_check(gear.to_global(gear.display_tip()).is_equal_approx(fighter.equipment_position), "yo-yo reaches combat position")
+					elif phase != "return" or tick == ability.return_ticks - 1:
+						_check(gear.to_global(gear.display_tip()).is_equal_approx(sprite.to_global(palm)), "yo-yo starts and ends on the palm")
+					_check(before == fighter.snapshot(), "display width cannot affect equipment state")
+	fighter._stop_equipment()
+	fighter.state = FighterController.State.IDLE
 
 
 func _check_ground_anchor(presentation: Node, fighter: FighterController, message: String) -> void:

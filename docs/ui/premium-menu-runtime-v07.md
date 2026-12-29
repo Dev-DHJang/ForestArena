@@ -25,6 +25,8 @@
 
 런타임 전용 자산27개(배경6·벡터16·승인 원화 사본4·폰트1)는 `forest_arena/assets/ui/premium-menu-v07/`와 논리 ID `fa.ui.menu.v07.*`, `fa.font.menu.v07.noto_sans_kr`에 등록한다. 승인 원본·전투 자산을 교체하지 않는다. Noto Sans KR 공식 배포본과 SIL OFL 라이선스, 출처·해시는 같은 폴더의 manifest와 fonts/OFL.txt에 보관한다.
 
+프리셋·로비·캐릭터 목록·도감 등에서 전신 그림은 `PremiumMenuTheme.character_art_id`로 고른다. 나비는 손끝의 나비를 바라보고 자현은 목도리를 잡고 몸을 낮춘다. 묘령은 가볍게 뛰며 손으로 브이를 그리고 유란은 팔짱을 끼고 한 발을 앞으로 내민다. 자현과 나비의 체형을 기준으로 삼고 `forest_arena/data/menu_portraits/`에서 귀와 꼬리를 포함한 전신 영역을 지정한다. 묘령과 유란은 목록과 기존 저장 슬롯에서 볼 수 있으며 새 편성은 자현과 나비만 가능하다. [네 캐릭터의 프리셋 화면 비교](../../_workspace/preset-reference-poses/index.html)
+
 [작업 요청](../../_workspace/premium-menu-v07-runtime/00_request.md), [공용 연결 약속](../../_workspace/premium-menu-v07-runtime/01_contract.md), [마무리와 실제 검사 결과](../../_workspace/premium-menu-v07-runtime/04_closeout.md)를 확인한다. 81개 설계 상태는 같은 폴더의 state-runtime-coverage.csv에서 실제 상태와 대응한다. 제공되지 않는 서버 예시를 실제 서비스 결과로 기록하지 않는다.
 
 자동 검사는 `tests/menu_state_store.gd`, `tests/menu_touch_controls.gd`, `tests/premium_menu_runtime.gd`와 기존 앱·전투·LAN 검사다. 실제 화면 캡처는 `godot --path . --script res://tests/premium_menu_runtime.gd -- --ui-capture`로 생성한다. Android 실기기는 수행한 항목만 결과로 기록한다.

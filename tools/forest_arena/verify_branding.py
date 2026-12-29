@@ -14,6 +14,7 @@ import tempfile
 import zipfile
 import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
+TITLE_COVER = 'res://forest_arena/assets/quality/medium/background/title_forest_v01.png'
 ASSETS = ROOT / 'assets/branding/myo-ryung-v02'
 def compare_icon(original, packed):
     if original.size != packed.size:
@@ -60,7 +61,10 @@ def verify_assets(root=ROOT):
     if int(np.count_nonzero(alpha[345:360,140:292]>128))<=1500:issues.append('목·어깨·옷이 런처 아래쪽까지 이어져야 함')
     settings=(root/'project.godot').read_text()
     if 'config/icon="res://assets/branding/myo-ryung-v02/app-icon-1024.png"' not in settings:issues.append('프로젝트 아이콘 경로')
-    if 'boot_splash/show_image=false' not in settings:issues.append('Godot 시작 로고 설정')
+    if ('boot_splash/show_image=true' not in settings or
+            f'boot_splash/image="{TITLE_COVER}"' not in settings or
+            'boot_splash/minimum_display_time=0' not in settings):
+        issues.append('Godot 시작 배경 설정')
     presets=(root/'export_presets.cfg').read_text()
     android=0
     for section in re.split(r'(?=\[preset\.\d+\]\s)',presets):
@@ -93,7 +97,11 @@ def verify_apk(apk,root=ROOT):
             line=next((x for x in result.stdout.splitlines() if x.startswith('PACKAGED_BOOT ')),None)
             if result.returncode or not line or 'SCRIPT ERROR' in result.stderr:raise RuntimeError('APK 설정을 읽을 수 없음')
             boot=json.loads(line.removeprefix('PACKAGED_BOOT '))
-            if boot.get('show_image') is not False or boot.get('minimum_display_time')!=0:issues.append('APK Godot 시작 로고 설정')
+            if boot.get('show_image') is not True or boot.get('image') != TITLE_COVER or boot.get('minimum_display_time') != 0:
+                issues.append('APK Godot 시작 배경 설정')
+            cover = TITLE_COVER.removeprefix('res://')
+            if archive.read('assets/' + cover) != (root / cover).read_bytes():
+                issues.append('APK 타이틀 배경 불일치')
             if boot.get('main_scene')!='res://scenes/startup_title.tscn':issues.append('APK 시작 장면')
             if boot.get('icon')!='res://assets/branding/myo-ryung-v02/app-icon-1024.png':issues.append('APK 프로젝트 아이콘 경로')
     sdk=Path(os.environ.get('ANDROID_SDK_ROOT') or os.environ.get('ANDROID_HOME') or Path.home()/'Library/Android/sdk')

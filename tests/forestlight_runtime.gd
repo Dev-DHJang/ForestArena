@@ -12,6 +12,8 @@ func _initialize() -> void:
 	call_deferred("run")
 
 func frame(name: String) -> void:
+	# A route requested during the menu fade is ignored by the router.
+	if app.menu_router.busy: await create_timer(0.25).timeout
 	await process_frame
 	await process_frame
 	if capture:
@@ -58,6 +60,7 @@ func run() -> void:
 	await frame("shop")
 	app._show_accessibility()
 	await frame("settings")
+	check(app.screen == "accessibility", "settings capture shows the requested screen")
 	var haptic_count: int = app.haptic_request_count
 	app._on_presentation_event(&"hit_resolved", {"result": "MISS"})
 	app._on_presentation_event(&"hit_resolved", {"result": "IMMUNE"})

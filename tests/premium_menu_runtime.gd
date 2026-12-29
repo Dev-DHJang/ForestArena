@@ -168,7 +168,10 @@ func run() -> void:
 		var native_output := FileAccess.open(OUTPUT + "/native-runtime-report.json", FileAccess.WRITE)
 		native_output.store_string(JSON.stringify(report, "\t"))
 	app.queue_free()
+	audio.shutdown()
 	await process_frame
+	# Allow the mixer to release queued playback before closing the test process.
+	await create_timer(0.15).timeout
 	_cleanup(qa_dir)
 	for failure: String in failures: push_error(failure)
 	print("PREMIUM_MENU_RUNTIME: " + ("PASS" if failures.is_empty() else "FAIL") + " (%d checks)" % checks.size())
@@ -391,6 +394,24 @@ func run_native_service_state(kind: String, design_screen: String) -> void:
 	app.db_client.access_token = old_token
 	app.menu_router.reset()
 
+func check_menu_portrait(id: String) -> void:
+	var variant: String = {"nabi": "butterfly", "ja-hyun": "pose", "myo-ryung": "skip", "yu-ran": "folded"}[id]
+	var art_id := "fa.ui.character." + id + "." + variant
+	var art: Texture2D = root.get_node("ForestArenaResources").load_texture(art_id)
+	check(art != null, "menu portrait registered: " + id)
+	if art == null: return
+	if id != "nabi":
+		check(art is AtlasTexture and art.atlas != null and art.atlas.resource_path.get_file() == id + "-" + variant + ".png", "character-specific menu pose: " + id)
+		if art is AtlasTexture and art.atlas != null:
+			check(Rect2(Vector2.ZERO, art.atlas.get_size()).encloses(art.region), "portrait crop within source: " + id)
+	var shown := false
+	for node in app.menu_router.view.main.get_children():
+		if node is TextureRect and node.is_visible_in_tree() and node.texture == art:
+			shown = node.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			if id in ["myo-ryung", "yu-ran"]:
+				check(node.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS, "portrait downscaling: " + id)
+	check(shown, "full portrait preserves aspect ratio in " + app.menu_router.state.id + ": " + id)
+
 func run_ownership_checks() -> void:
 	app.menu_router.reset()
 	await open_menu("character_collection", {"selected_id": "nabi", "filter": "전체"})
@@ -425,6 +446,10 @@ func run_ownership_checks() -> void:
 	before = app.store.data.duplicate(true)
 	await open_menu("character_collection", {"selected_id": "myo-ryung"})
 	check(app.catalog.is_playable_character(StringName(app.menu_router.state.selected_id)) and button("menu/character_collection/character/myo-ryung") == null, "archived owned character is unavailable in current selection")
+	for id in ["myo-ryung", "yu-ran"]:
+		await press("menu/character_collection/preview/" + id)
+		check_menu_portrait(id)
+		check(button("menu/character_collection/select").disabled, "portrait is preview only: " + id)
 	await open_menu("accessory_collection", {"selected_id": "fixture-iron-armor"})
 	check(button("menu/accessory_collection/select") != null and app.menu_router.state.selected_id == "pebble-yoyo" and button("menu/accessory_collection/accessory/fixture-iron-armor") == null, "equipment page offers only active yo-yo")
 	check(not app.store.select("myo-ryung", "", "nabi") and not app.store.select("nabi", "fixture-iron-armor", "ja-hyun"), "owned archived items cannot enter current combat")
@@ -452,6 +477,7 @@ func run_preset_checks() -> void:
 		await press("menu/character_collection/character/" + CHARACTERS[index])
 		await press("menu/character_collection/select")
 		check(app.menu_router.state.id == "preset", "preset character chooser returns to draft")
+		check_menu_portrait(CHARACTERS[index])
 		check(not button("menu/preset/edit/accessory").disabled, "equipment preset editing is available")
 		var equipment := "pebble-yoyo" if index % 2 == 0 else ""
 		if not equipment.is_empty():
@@ -477,6 +503,7 @@ func run_preset_checks() -> void:
 	app.menu_router.reset()
 	await open_menu("preset")
 	await press("menu/preset/slot/3")
+	check_menu_portrait("myo-ryung")
 	await press("menu/preset/preset_apply")
 	check(app.screen == "prepare" and app.catalog.is_playable_character(StringName(app.store.data.selected_character)) and app.store.data.selected_accessory == "", "old preset applies only normalized active copy")
 	check(restored.load_presets(owner, {}) and restored.slots[3] == archived, "applying old preset preserves stored archived original")

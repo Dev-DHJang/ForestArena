@@ -39,6 +39,13 @@ class BrandingTests(unittest.TestCase):
             config.write_text(parts[0]+'[preset.1]'+parts[1].replace('myo-ryung-v02','myo-ryung-v01'))
             self.assertTrue(any('Android 아이콘 경로' in x for x in verify_assets(p)[0]))
 
+    def test_missing_title_cover_is_caught(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp);self.fixture(p)
+            settings = p / 'project.godot'
+            settings.write_text(settings.read_text().replace('title_forest_v01.png', 'missing.png'))
+            self.assertIn('Godot 시작 배경 설정', verify_assets(p)[0])
+
     def test_source_corruption_is_caught(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp);self.fixture(p)

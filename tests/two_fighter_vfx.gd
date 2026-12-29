@@ -62,6 +62,8 @@ func run() -> void:
 			fighter.state = FighterController.State.HITSTUN
 			check(effect.scarf_afterimages().is_empty(),"interruption clears arm and cloth traces")
 
+		if cid == &"nabi":
+			_check_nabi_trails(fighter, visual)
 		for attack: AttackData in fighter.runtime_profile.move_set.attacks():
 			fighter.active_attack=attack
 			for facing: int in [-1,1]:
@@ -84,6 +86,29 @@ func run() -> void:
 	for failure: String in failures: push_error(failure)
 	print("TWO_FIGHTER_VFX: "+("PASS" if failures.is_empty() else "FAIL"))
 	quit(0 if failures.is_empty() else 1)
+
+func _check_nabi_trails(fighter: FighterController, visual: Node2D) -> void:
+	var effect: Node2D = visual.effects
+	var sprite: AnimatedSprite2D = visual.sprite
+	fighter.state = FighterController.State.ATTACK_ACTIVE
+	fighter.attack_strike_ready = true
+	for facing: int in [-1, 1]:
+		fighter.facing = facing
+		var visible := 0
+		for attack: AttackData in fighter.runtime_profile.move_set.attacks():
+			fighter.active_attack = attack
+			for tick in attack.active_ticks:
+				fighter.attack_phase_tick = tick
+				visual.sync_visual(0)
+				var traces: Array[Dictionary] = effect.claw_afterimages()
+				if traces.is_empty(): continue
+				var point: Array = effect.current_frame_anchors().claw_tip
+				var tip := Vector2((float(point[0]) - 64) * facing, float(point[1]) - 64)
+				check(effect.to_global(traces[1].tip).is_equal_approx(sprite.to_global(tip)), "central trace meets the mirrored claw in world space")
+				visible += 1
+		check(visible > 0, "Nabi emits real claw trails in both directions")
+	fighter.attack_strike_ready = false
+	fighter.active_attack = null
 
 func _check_scarf_arcs(body: Vector2) -> void:
 	var effects := Presentation.AttackEffects

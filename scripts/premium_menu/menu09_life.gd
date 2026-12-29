@@ -1,4 +1,6 @@
 extends RefCounted
+
+const METAL = preload("res://scripts/ui/metal_ui.gd")
 ## MENU09 생활 화면. 계정·경기 기록·설정은 기존 앱의 저장과 서비스에서 읽는다.
 
 const STYLE = preload("res://scripts/premium_menu/premium_menu_theme.gd")
@@ -333,7 +335,10 @@ static func settings_panel(view: Control, category: String) -> VBoxContainer:
 			logout.pressed.connect(_info.bind(view, "로그아웃", "계정 로그아웃은 준비 중입니다.", "로그아웃 · 준비 중"))
 			return null
 		"info":
-			view._label("FOREST ARENA", column, 28, STYLE.GOLD)
+			var logo := METAL.compact_logo()
+			logo.custom_minimum_size = Vector2(340, 60)
+			logo.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			column.add_child(logo)
 			var version := String(ProjectSettings.get_setting("application/config/version", ""))
 			if not version.is_empty():
 				view._label("앱 버전 " + version, column, 20, STYLE.MUTED)

@@ -1,9 +1,14 @@
 extends Control
 ## The entry scene intentionally has no dependency on the game scene or its catalog.
+const METAL = preload("res://scripts/ui/metal_ui.gd")
+const LIGHTS = preload("res://scripts/ui/title_lights.gd")
+const TITLE_BG := "fa.background.title.forest"
 const PREPARER = preload("res://scripts/ui_resource_preparer.gd")
 const APP_SCENE := "res://scenes/local_ai_app.tscn"
 var preparer: UiResourcePreparer
 var background: TextureRect
+var logo: TextureRect
+var lights: Control
 var loading: ProgressBar
 var status: Label
 var start_prompt: Label
@@ -29,6 +34,8 @@ func _ready() -> void:
 	name = "StartupTitle"
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	get_tree().quit_on_go_back = false
+	preparer = PREPARER.new()
+	add_child(preparer)
 	var fill := ColorRect.new()
 	fill.color = Color("142d25")
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -41,26 +48,43 @@ func _ready() -> void:
 	add_child(background)
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var shade := ColorRect.new()
-	shade.color = Color(0.02, 0.06, 0.04, 0.26)
+	shade.color = Color(0.02, 0.06, 0.04, 0.09)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var title := _label("FOREST ARENA", 60)
-	title.name = "TitleLogo"
-	_position(title, 0.28, 580, 80)
+	logo = TextureRect.new()
+	logo.name = "TitleLogo"
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	add_child(logo)
+	_position(logo, 0.366, 670, 442)
+	_load_cover()
+	if not _reduced_effects():
+		var shine := ShaderMaterial.new()
+		shine.shader = preload("res://scripts/ui/title_glint.gdshader")
+		logo.material = shine
+		lights = LIGHTS.new()
+		lights.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(lights)
+		lights.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	start_prompt = _label("게임 시작", 32)
 	start_prompt.name = "StartPrompt"
-	start_prompt.add_theme_stylebox_override("normal", _text_backing())
-	_position(start_prompt, 0.78, 440, 64)
+	start_prompt.add_theme_stylebox_override("normal", METAL.plate("primary"))
+	start_prompt.add_theme_color_override("font_color", Color("352617"))
+	start_prompt.add_theme_constant_override("outline_size", 0)
+	_position(start_prompt, 0.79, 352, 76)
 	start_prompt.hide()
 	status = _label("게임을 준비하고 있습니다…", 20)
-	_position(status, 0.79, 800, 40)
+	_position(status, 0.785, 800, 40)
 	loading = ProgressBar.new()
 	loading.name = "StartupLoadingBar"
 	loading.max_value = 1.0
 	loading.show_percentage = false
 	add_child(loading)
-	_position(loading, 0.87, 680, 18)
+	METAL.progress(loading)
+	_position(loading, 0.853, 568, 18)
 	version_label = _label("v" + String(ProjectSettings.get_setting_with_override("application/config/version")) + "   ·   © 2026 Forest Arena. All rights reserved.", 16)
 	version_label.name = "VersionCopyright"
 	version_label.add_theme_stylebox_override("normal", _text_backing())
@@ -69,16 +93,32 @@ func _ready() -> void:
 	retry.name = "RetryStartup"
 	retry.text = "다시 시도"
 	add_child(retry)
-	_position(retry, 0.69, 240, 58)
+	_position(retry, 0.866, 240, 58)
 	retry.hide()
 	retry.pressed.connect(_prepare)
-	preparer = PREPARER.new()
-	add_child(preparer)
 	preparer.progress_changed.connect(func(value: float) -> void: loading.value = (preparing_index + value) / (preparing_count + 1))
 	resized.connect(_safe_layout)
 	_safe_layout()
 	_publish_qa(false)
 	_prepare.call_deferred()
+
+# These two images are the cover for all other loads, including the first frame.
+func _load_cover() -> void:
+	for id: String in [TITLE_BG, METAL.MAIN_LOGO]:
+		var path := ForestArenaResources.resource_path(id)
+		if not preparer.retained.has(path) and ResourceLoader.exists(path):
+			var texture := ForestArenaResources.load_texture(id)
+			if texture != null: preparer.retained[path] = texture
+	background.texture = preparer.retained.get(ForestArenaResources.resource_path(TITLE_BG))
+	logo.texture = preparer.retained.get(ForestArenaResources.resource_path(METAL.MAIN_LOGO))
+
+func _reduced_effects() -> bool:
+	var path := "user://local_player.json" if save_path.is_empty() else save_path
+	if not FileAccess.file_exists(path): return false
+	var json := JSON.new()
+	if json.parse(FileAccess.get_file_as_string(path)) != OK or not json.data is Dictionary: return false
+	var options: Variant = json.data.get("accessibility")
+	return options is Dictionary and options.get("reduce_visual_effects") == true
 
 func _label(text: String, size: int) -> Label:
 	var label := Label.new()
@@ -86,7 +126,7 @@ func _label(text: String, size: int) -> Label:
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size", size)
-	label.add_theme_color_override("font_color", Color("f3f4df"))
+	label.add_theme_color_override("font_color", Color("ffefbd"))
 	label.add_theme_color_override("font_outline_color", Color("173b2a"))
 	label.add_theme_constant_override("outline_size", 4)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -114,8 +154,8 @@ func _safe_layout() -> void:
 	version_label.anchor_bottom = 1.0
 	version_label.offset_top = -bottom - 28
 	version_label.offset_bottom = -bottom
-	version_label.offset_left = -minf(500, viewport_size.x * 0.46)
-	version_label.offset_right = minf(500, viewport_size.x * 0.46)
+	version_label.offset_left = -minf(325, viewport_size.x * 0.46)
+	version_label.offset_right = minf(325, viewport_size.x * 0.46)
 
 func _prepare() -> void:
 	ready_to_start = false
@@ -125,11 +165,19 @@ func _prepare() -> void:
 	status.text = "게임을 준비하고 있습니다…"
 	status.show()
 	await get_tree().process_frame
+	if background.texture == null or logo.texture == null:
+		_load_cover()
+		if background.texture == null or logo.texture == null:
+			status.text = "타이틀 이미지를 불러오지 못했습니다."
+			retry.show()
+			loading.hide()
+			return
 	var paths: Array[String] = required_paths.duplicate()
 	if paths.is_empty():
-		paths = PREPARER.ui_paths(["fa.background.title.forest", "fa.font.menu.v07.noto_sans_kr", "fa.ui.forestlight."])
+		paths = PREPARER.ui_paths([METAL.HEADING, METAL.BODY, METAL.SYMBOLS, METAL.SHEET, METAL.MAIN_LOGO + ".small", "fa.ui.forestlight."])
 		paths.append("res://scenes/main.tscn")
 		paths.append(APP_SCENE)
+	var font_path := ForestArenaResources.resource_path(METAL.SYMBOLS)
 	preparing_count = paths.size()
 	for index: int in paths.size():
 		preparing_index = index
@@ -143,16 +191,12 @@ func _prepare() -> void:
 			loading.hide()
 			return
 		loading.value = float(index + 1) / (paths.size() + 1)
-		var title_path := ForestArenaResources.resource_path("fa.background.title.forest")
-		if preparer.retained.has(title_path): background.texture = preparer.retained[title_path]
-		var font_path := ForestArenaResources.resource_path("fa.font.menu.v07.noto_sans_kr")
-		if preparer.retained.has(font_path):
+		if paths[index] == font_path:
 			var title_theme := Theme.new()
-			var font := FontVariation.new()
-			font.base_font = preparer.retained[font_path]
-			font.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 650}
-			title_theme.default_font = font
+			title_theme.default_font = METAL.font(METAL.BODY)
+			start_prompt.add_theme_font_override("font", METAL.font(METAL.HEADING))
 			theme = title_theme
+			METAL.apply(retry, "primary")
 	# Instantiation performs the catalog's local initialization before readiness.
 	var packed: PackedScene = preparer.retained.get(APP_SCENE)
 	if packed == null:
@@ -202,13 +246,14 @@ func enter_game() -> void:
 	if get_tree().current_scene == self: get_tree().current_scene = app
 	# Keep the title alive but hidden: it owns the retained common resources.
 	hide()
+	if lights != null: lights.set_process(false)
 	set_process_input(false)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and visible: get_tree().quit()
 
 func _exit_tree() -> void:
-	if is_instance_valid(app) and not app.is_inside_tree(): app.free()
+	if is_instance_valid(app) and app.get_parent() == null: app.free()
 
 
 func _publish_qa(ready: bool) -> void:

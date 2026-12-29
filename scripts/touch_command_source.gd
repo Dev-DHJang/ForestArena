@@ -4,6 +4,7 @@ signal diagnostic_event(action: StringName, edge: String)
 ## A single cardinal pad occupies the lower-left 42% inside the 6.5% safe edge.
 const SAFE_EDGE_RATIO := 0.065
 const MENU_STORE := preload("res://scripts/premium_menu/local_menu_state_store.gd")
+const METAL = preload("res://scripts/ui/metal_ui.gd")
 const GEOMETRY := preload("res://scripts/combat_ui_geometry.gd")
 var local_fighter_id: StringName = &"player"
 var safe_area_override := Rect2()
@@ -130,7 +131,7 @@ func _build_visuals() -> void:
 		visual.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		add_child(visual)
 		_action_visuals[action] = visual
-		_add_centered_label(visual, ACTION_LABELS[index], 15)
+		_add_centered_label(visual, ACTION_LABELS[index], 17 if forestlight_controls else 15)
 	_missing_label = Label.new()
 	_missing_label.name = "MissingResources"
 	_missing_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -270,7 +271,7 @@ func release_all_touches() -> void:
 func apply_accessibility(settings: Dictionary) -> void:
 	text_scale = float(settings.get("text_scale", 1.0))
 	for label: Label in find_children("*", "Label", true, false):
-		var base_size := 26 if label.text in ["↑", "↓", "←", "→"] else (15 if label.text in ACTION_LABELS else 16)
+		var base_size := 26 if label.text in ["↑", "↓", "←", "→"] else ((17 if forestlight_controls else 15) if label.text in ACTION_LABELS else 16)
 		label.add_theme_font_size_override("font_size", roundi(base_size * text_scale))
 
 
@@ -378,6 +379,14 @@ func _held_dpad_action() -> StringName:
 func _refresh_visuals() -> void:
 	if _dpad_visual == null:
 		return
+	_dpad_visual.material = METAL.touch_material(false, not _last_dpad_action.is_empty(), false, false)
+	for action: StringName in ACTIONS:
+		var pressed := int(_action_touch_counts.get(action, 0)) > 0
+		var unready := forestlight_controls and not pressed and _is_action_unready(action)
+		_action_visuals[action].material = METAL.touch_material(action in [&"attack_special", &"ultimate", &"use_equipment"], pressed, unready)
+		var state := "pressed" if pressed else ("disabled" if unready else "default")
+		var id := _forestlight_action_id(action, state) if forestlight_controls else (ACTION_PRESSED_ID if pressed else ACTION_DEFAULT_ID)
+		_action_visuals[action].texture = _textures.get(id)
 	if forestlight_controls:
 		_dpad_visual.texture = _textures.get("fa.ui.forestlight.joystick.neutral" if _last_dpad_action.is_empty() else "fa.ui.forestlight.joystick.active")
 		if _joystick_knob != null:
@@ -385,13 +394,9 @@ func _refresh_visuals() -> void:
 			var offset: Vector2 = _touch_positions.get(_movement_pointer, origin) - origin
 			offset = offset.limit_length(_joystick_touch_rect.size.x * (29.333 / 224.0))
 			_joystick_knob.position = _joystick_touch_rect.get_center() + offset - _joystick_knob.size * 0.5
-		for action: StringName in ACTIONS:
-			_action_visuals[action].texture = _textures.get(_forestlight_action_id(action, "pressed" if int(_action_touch_counts.get(action, 0)) > 0 else ("disabled" if _is_action_unready(action) else "default")))
-		return
-	_dpad_visual.texture = _textures.get(DPAD_IDS.get(_last_dpad_action, DPAD_IDS[&""]))
-	for action: StringName in ACTIONS:
-		var state_id := ACTION_PRESSED_ID if int(_action_touch_counts.get(action, 0)) > 0 else ACTION_DEFAULT_ID
-		(_action_visuals[action] as TextureRect).texture = _textures.get(state_id)
+			_joystick_knob.material = _dpad_visual.material
+	else:
+		_dpad_visual.texture = _textures.get(DPAD_IDS.get(_last_dpad_action, DPAD_IDS[&""]))
 
 
 func _resource_texture(logical_id: String) -> Texture2D:

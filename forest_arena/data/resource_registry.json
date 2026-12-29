@@ -2,7 +2,7 @@
   "schema_version": "2.0.0",
   "game": "Forest Arena",
   "engine": "Godot 4",
-  "logical_asset_count": 571,
+  "logical_asset_count": 583,
   "quality_dependent_count": 25,
   "assets": [
     {
@@ -14,8 +14,8 @@
       "quality_dependent": false,
       "path": "res://forest_arena/assets/common/branding/logo_forest_arena.png",
       "format": "png",
-      "width": 1600,
-      "height": 600
+      "width": 1536,
+      "height": 1024
     },
     {
       "id": "fa.branding.logo.forest.arena.small",
@@ -26,8 +26,8 @@
       "quality_dependent": false,
       "path": "res://forest_arena/assets/common/branding/logo_forest_arena_small.png",
       "format": "png",
-      "width": 900,
-      "height": 340
+      "width": 2172,
+      "height": 724
     },
     {
       "id": "fa.background.bg.splash.forest",
@@ -6440,6 +6440,106 @@
       "height": 128
     },
     {
+      "id": "fa.ui.character.ja-hyun.pose",
+      "category": "ui",
+      "purpose": "자현의 목도리와 낮은 출발 자세",
+      "priority": "high",
+      "quality_dependent": false,
+      "path": "res://forest_arena/data/menu_portraits/ja-hyun-pose.tres",
+      "format": "tres",
+      "width": 1024,
+      "height": 1428
+    },
+    {
+      "id": "fa.ui.character.myo-ryung.pose",
+      "category": "ui",
+      "purpose": "묘령의 인사와 공중 발차기",
+      "priority": "high",
+      "quality_dependent": false,
+      "path": "res://forest_arena/data/menu_portraits/myo-ryung-pose.tres",
+      "format": "tres",
+      "width": 1064,
+      "height": 1472
+    },
+    {
+      "id": "fa.ui.character.yu-ran.pose",
+      "category": "ui",
+      "purpose": "유란의 뒤돌아보는 자세",
+      "priority": "high",
+      "quality_dependent": false,
+      "path": "res://forest_arena/data/menu_portraits/yu-ran-pose.tres",
+      "format": "tres",
+      "width": 1024,
+      "height": 1514
+    },
+    {
+      "id": "fa.ui.character.myo-ryung.skip",
+      "category": "ui",
+      "purpose": "묘령이 가볍게 뛰며 손으로 브이를 그리는 자세",
+      "priority": "high",
+      "quality_dependent": false,
+      "path": "res://forest_arena/data/menu_portraits/myo-ryung-skip.tres",
+      "format": "tres",
+      "width": 1086,
+      "height": 1464
+    },
+    {
+      "id": "fa.ui.character.yu-ran.folded",
+      "category": "ui",
+      "purpose": "유란이 팔짱을 끼고 한쪽 발을 내민 자세",
+      "priority": "high",
+      "quality_dependent": false,
+      "path": "res://forest_arena/data/menu_portraits/yu-ran-folded.tres",
+      "format": "tres",
+      "width": 1086,
+      "height": 1460
+    },
+    {
+      "id": "fa.ui.character.ja-hyun.personality",
+      "category": "ui",
+      "purpose": "자현의 프리셋 및 메뉴용 비전투 전신 일러스트",
+      "priority": "high",
+      "quality_dependent": false,
+      "path": "res://forest_arena/data/menu_portraits/ja-hyun.tres",
+      "format": "tres",
+      "width": 900,
+      "height": 1206
+    },
+    {
+      "id": "fa.ui.character.myo-ryung.personality",
+      "category": "ui",
+      "purpose": "묘령의 프리셋 및 메뉴용 비전투 전신 일러스트",
+      "priority": "high",
+      "quality_dependent": false,
+      "path": "res://forest_arena/data/menu_portraits/myo-ryung.tres",
+      "format": "tres",
+      "width": 1024,
+      "height": 1470
+    },
+    {
+      "id": "fa.ui.character.yu-ran.personality",
+      "category": "ui",
+      "purpose": "유란의 프리셋 및 메뉴용 비전투 전신 일러스트",
+      "priority": "high",
+      "quality_dependent": false,
+      "path": "res://forest_arena/data/menu_portraits/yu-ran.tres",
+      "format": "tres",
+      "width": 1016,
+      "height": 1356
+    },
+    {
+      "id": "fa.ui.character.nabi.butterfly",
+      "relative_path": "ui/character-art/nabi-butterfly.png",
+      "category": "ui",
+      "purpose": "나비가 손끝의 금빛 나비를 바라보는 메뉴 전신 원화",
+      "priority": "high",
+      "quality_dependent": false,
+      "path": "res://forest_arena/assets/ui/character-art/nabi-butterfly.png",
+      "format": "png",
+      "width": 1086,
+      "height": 1448
+    },
+    {
       "id": "fa.ui.menu.v07.character.ja-hyun",
       "relative_path": "ui/premium-menu-v07/characters/ja-hyun-concept-v01.png",
       "category": "ui",
@@ -6486,6 +6586,38 @@
       "format": "png",
       "width": 1086,
       "height": 1448
+    },
+    {
+      "id": "fa.ui.woodland.icons",
+      "relative_path": "ui/woodland/menu-icons.png",
+      "category": "ui",
+      "purpose": "로비와 메뉴의 공통 아이콘 16종",
+      "priority": "high",
+      "quality_dependent": false,
+      "path": "res://forest_arena/assets/ui/woodland/menu-icons.png",
+      "format": "png",
+      "width": 1254,
+      "height": 1254
+    },
+    {
+      "id": "fa.font.woodland.jua",
+      "relative_path": "ui/woodland/Jua-Regular.ttf",
+      "category": "font",
+      "purpose": "메뉴 제목과 버튼",
+      "priority": "high",
+      "quality_dependent": false,
+      "path": "res://forest_arena/assets/ui/woodland/Jua-Regular.ttf",
+      "format": "ttf"
+    },
+    {
+      "id": "fa.font.woodland.gowun",
+      "relative_path": "ui/woodland/GowunDodum-Regular.ttf",
+      "category": "font",
+      "purpose": "메뉴 설명과 본문",
+      "priority": "high",
+      "quality_dependent": false,
+      "path": "res://forest_arena/assets/ui/woodland/GowunDodum-Regular.ttf",
+      "format": "ttf"
     },
     {
       "id": "fa.font.menu.v07.noto_sans_kr",

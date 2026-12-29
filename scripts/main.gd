@@ -1,10 +1,9 @@
 extends Node2D
 
+const METAL = preload("res://scripts/ui/metal_ui.gd")
+
 const SEMANTIC_ACTIONS: Array[StringName] = [&"move_left", &"move_right", &"move_up", &"move_down", &"jump", &"dash", &"evade", &"ultimate", &"attack_light", &"attack_heavy", &"attack_special", &"use_equipment"]
 const HUD_PANEL_ID := "fa.ui.forestlight.panel.default"
-const RESTART_NORMAL_ID := "fa.ui.forestlight.secondary.default"
-const RESTART_PRESSED_ID := "fa.ui.forestlight.secondary.pressed"
-const RESTART_DISABLED_ID := "fa.ui.forestlight.secondary.disabled"
 const ForestlightHudScript := preload("res://scripts/forestlight_match_hud.gd")
 const CombatAudioScript := preload("res://scripts/combat_audio.gd")
 const CombatDebugOverlayScript := preload("res://scripts/combat_debug_overlay.gd")
@@ -97,17 +96,8 @@ func set_combat_debug_enabled(enabled: bool) -> void:
 
 func _apply_resource_ui() -> void:
 	hud_panel.texture = _resource_texture(HUD_PANEL_ID, Vector2i(16, 9))
-	restart.add_theme_color_override("font_color", Color("3b2818"))
-	restart.add_theme_color_override("font_hover_color", Color("3b2818"))
-	restart.add_theme_color_override("font_pressed_color", Color("24170f"))
-	restart.add_theme_color_override("font_focus_color", Color("24170f"))
-	restart.add_theme_color_override("font_disabled_color", Color("756a5d"))
 	restart.add_theme_font_size_override("font_size", 18)
-	restart.add_theme_stylebox_override("normal", _button_style(RESTART_NORMAL_ID))
-	restart.add_theme_stylebox_override("hover", _button_style(RESTART_NORMAL_ID))
-	restart.add_theme_stylebox_override("pressed", _button_style(RESTART_PRESSED_ID))
-	restart.add_theme_stylebox_override("focus", _button_style(RESTART_PRESSED_ID))
-	restart.add_theme_stylebox_override("disabled", _button_style(RESTART_DISABLED_ID))
+	METAL.apply(restart, "primary")
 
 
 ## Presentation settings only. They never participate in the fixed-tick snapshot.
@@ -137,14 +127,6 @@ func configure_minimap(participants: Dictionary, local_id: StringName, team_mode
 	touch.update_snapshot(match_controller.snapshot())
 	minimap.apply_settings(settings, _text_scale)
 	minimap.update_snapshot(match_controller.snapshot())
-
-
-func _button_style(logical_id: String) -> StyleBoxTexture:
-	var style := StyleBoxTexture.new()
-	style.texture = _resource_texture(logical_id, Vector2i(16, 9))
-	for side: int in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
-		style.set_texture_margin(side, 42.0)
-	return style
 
 
 func _resource_texture(logical_id: String, fallback_size: Vector2i) -> Texture2D:

@@ -47,6 +47,45 @@ func check_canvas() -> void:
 		check(viewport.encloses(bounds) and bounds.size.x >= 71 and bounds.size.y >= 71,
 			"button within viewport with 72px touch area: " + node.text)
 
+func check_lobby_style() -> void:
+	var canvas: Control = app.menu09_match_view.canvas
+	var logo := canvas.get_node_or_null("CompactLogo") as TextureRect
+	check(logo != null and logo.texture != null and logo.mouse_filter == Control.MOUSE_FILTER_IGNORE, "compact wordmark")
+	var families := {"일반대전": "primary", "랭킹대전": "battle", "프리셋": "compact", "프로필": "utility", "상점": "nav"}
+	for text: String in families:
+		var button := control("home/button/" + text + "/0") as Button
+		check(button.get_theme_stylebox("normal").get("family") == families[text], "button family " + text)
+		for state: String in ["pressed", "hover", "focus", "disabled"]:
+			check(button.get_theme_stylebox(state).get("state") == state, "distinct " + state + " for " + text)
+	for item: Button in canvas.get_node("LobbyNavigation").get_children():
+		check(item.icon != null, "navigation icon " + item.text)
+	for text: String in ["프로필", "공지", "우편", "설정"]:
+		var button := control("home/button/" + text + "/0") as Button
+		check(button.get_rect().end.y <= 108, "utility fits header " + text)
+	var bounds: Array[Rect2] = []
+	var portrait := canvas.get_node("LobbyCharacter") as TextureRect
+	var expected_art := "fa.ui.character.nabi.butterfly" if app.store.data.selected_character == "nabi" else "fa.ui.character.ja-hyun.pose"
+	check(portrait.texture != null and portrait.texture == root.get_node("ForestArenaResources").load_texture(expected_art), "lobby shows selected menu portrait")
+	for button: Button in canvas.find_children("*", "Button", true, false):
+		var area := button.get_global_rect()
+		check(not area.intersects(portrait.get_global_rect()), "no button over character " + button.text)
+		for previous in bounds:
+			check(not area.intersects(previous), "no overlapping hit regions " + button.text)
+		bounds.append(area)
+		var font := button.get_theme_font("font")
+		var space := button.size.x - button.get_theme_stylebox("normal").get_minimum_size().x
+		if button.icon != null:
+			check(button.icon is AtlasTexture, "painted icon " + button.text)
+			space -= button.get_theme_constant("icon_max_width") + button.get_theme_constant("h_separation")
+		var width := font.get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size("font_size")).x
+		check(width <= space, "complete caption " + button.text)
+		check(font is FontVariation and font.base_font.get_font_name().contains("Jua"), "display typeface " + button.text)
+	var previous_y := 0.0
+	for text: String in ["일반대전", "랭킹대전", "LAN 1:1 · 같은 Wi-Fi", "오프라인 대전", "스토리 모드"]:
+		var action := control("home/button/" + text + "/0") as Button
+		check(action.icon != null and action.position.y >= previous_y, "ordered mode action " + text)
+		previous_y = action.get_rect().end.y
+
 func run() -> void:
 	root.size = Vector2i(1280, 720)
 	if capture:
@@ -62,11 +101,17 @@ func run() -> void:
 	app._show_home()
 	await frame("lobby-1280")
 	check(app.page.get_meta("menu_screen_id") == "SCR_03_Lobby" and "신기 · 미장착" in labels(), "approved lobby and current loadout")
-	check_canvas()
-	root.size = Vector2i(1600, 720)
-	if capture: DisplayServer.window_set_size(Vector2i(1600, 720))
-	await frame("lobby-20x9")
-	check_canvas()
+	for width: int in [1280, 1560, 1600]:
+		root.size = Vector2i(width, 720)
+		if capture: DisplayServer.window_set_size(root.size)
+		for scale: float in [1.0, 1.15, 1.3]:
+			app.store.data.accessibility.text_scale = scale
+			app._show_home()
+			await frame("lobby-20x9" if width == 1600 and scale == 1.0 else "lobby-%d-%d" % [width, roundi(scale * 100)])
+			check_canvas()
+			check_lobby_style()
+	app.store.data.accessibility.text_scale = 1.0
+	app._show_home()
 	root.size = Vector2i(1280, 720)
 	if capture: DisplayServer.window_set_size(Vector2i(1280, 720))
 	await press("home/button/일반대전/0")
@@ -115,6 +160,9 @@ func run() -> void:
 	await press(String(confirm.get_meta("qa_id")))
 	check(app.screen == "lan_menu" and app.menu09_room_filter == "팀전", "confirm exit restores the originating filter")
 	app._show_home()
+	await frame("nabi-butterfly")
+	check(app.store.data.selected_character == "nabi", "Nabi stays selected after leaving the room")
+	check_lobby_style()
 	await press("home/button/랭킹대전/0")
 	await frame("rank-lobby")
 	check(app.screen == "rank_lobby" and "실버 3 · 예시" in labels() and "시즌" in labels(), "rank lobby labels example rank")
@@ -128,6 +176,8 @@ func run() -> void:
 	root.get_node("ForestArenaAudio").shutdown()
 	await process_frame
 	await process_frame
+	# Two headless frames can finish before the audio mixer releases the last menu sounds.
+	if DisplayServer.get_name() == "headless": await create_timer(0.15).timeout
 	for failure: String in failures: push_error(failure)
 	print("MENU09_MATCH_RUNTIME: " + ("PASS" if failures.is_empty() else "FAIL"))
 	quit(0 if failures.is_empty() else 1)
