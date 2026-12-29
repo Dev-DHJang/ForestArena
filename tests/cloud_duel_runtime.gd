@@ -86,12 +86,24 @@ func _run() -> void:
 			if not await _wait(func() -> bool: return host_ticks.size() >= 4 and guest.running):
 				_fail("rematch")
 				return
-		# Keep the socket open long enough to compare both match_end messages.
-		guest.call("_send", {"type": "leave"})
-		if not await _wait(func() -> bool: return synced and not guest_result.is_empty()):
-			_fail("stored result")
-			return
-		if host_result != guest_result or host_result.get("winner_slot") != 1 or host_result.get("reason") != "disconnect":
+		if round_index == 1 and OS.get_environment("FOREST_ARENA_VERIFY_RECOVERY") == "1":
+			var dropped_at := Time.get_ticks_msec()
+			guest.stop()
+			print("FOREST_ARENA_CLOUD_GUEST_DROPPED")
+			if not await _wait(func() -> bool: return not host_result.is_empty(), 75_000) \
+					or Time.get_ticks_msec() - dropped_at < 60_000:
+				_fail("disconnect grace period")
+				return
+			if not await _wait(func() -> bool: return synced):
+				_fail("result after API restart")
+				return
+		else:
+			# Keep the socket open long enough to compare both match_end messages.
+			guest.call("_send", {"type": "leave"})
+			if not await _wait(func() -> bool: return synced and not guest_result.is_empty()) or host_result != guest_result:
+				_fail("stored result")
+				return
+		if host_result.get("winner_slot") != 1 or host_result.get("reason") != "disconnect":
 			_fail("mismatched results")
 			return
 		if host_result.match_id in match_ids:
@@ -141,8 +153,8 @@ func _ticket(action: String, token: String) -> Dictionary:
 	return result if result is Dictionary else {}
 
 
-func _wait(predicate: Callable) -> bool:
-	var deadline := Time.get_ticks_msec() + 15_000
+func _wait(predicate: Callable, timeout_msec := 15_000) -> bool:
+	var deadline := Time.get_ticks_msec() + timeout_msec
 	while failures.is_empty() and Time.get_ticks_msec() < deadline:
 		if predicate.call(): return true
 		await process_frame

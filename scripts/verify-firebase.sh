@@ -5,10 +5,12 @@ cd "$ROOT"
 if [ "${FOREST_ARENA_LOCKED_SCRIPT:-}" != "$ROOT/scripts/verify-firebase.sh" ]; then
   exec python3 tools/forest_arena/workflow.py run -- env FOREST_ARENA_LOCKED_SCRIPT="$ROOT/scripts/verify-firebase.sh" sh "$ROOT/scripts/verify-firebase.sh" "$@"
 fi
+export FOREST_ARENA_VERIFY_RECOVERY=0
 case "${1:-}" in
   --api) export FOREST_ARENA_VERIFY_API_ONLY=1 ;;
+  --recovery) export FOREST_ARENA_VERIFY_API_ONLY=0 FOREST_ARENA_VERIFY_RECOVERY=1 ;;
   "") export FOREST_ARENA_VERIFY_API_ONLY=0 ;;
-  *) echo 'usage: ./scripts/verify-firebase.sh [--api]' >&2; exit 2 ;;
+  *) echo 'usage: ./scripts/verify-firebase.sh [--api | --recovery]' >&2; exit 2 ;;
 esac
 if [ -x /opt/homebrew/opt/openjdk@21/bin/java ]; then
   export PATH="/opt/homebrew/opt/openjdk@21/bin:$PATH"

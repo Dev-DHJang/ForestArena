@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { readFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
@@ -150,17 +151,33 @@ async function verify() {
       FOREST_ARENA_CLOUD_HOST_TOKEN: a.token, FOREST_ARENA_CLOUD_GUEST_TOKEN: b.token,
       FOREST_ARENA_SERVICE_TOKEN: "",
     });
-    const [exit] = await once(client.proc, "exit", { signal: AbortSignal.timeout(100000) });
+    const completion = once(client.proc, "exit", { signal: AbortSignal.timeout(130000) });
+    let pendingId;
+    if (env.FOREST_ARENA_VERIFY_RECOVERY === "1") {
+      await ready(client, "FOREST_ARENA_CLOUD_GUEST_DROPPED");
+      // Interrupt only this test's API, after the first heartbeat and before the 60s forfeit.
+      await delay(52000);
+      service.proc.kill("SIGTERM");
+      await ready(game, '"state":"pending"');
+      const queue = JSON.parse(await readFile(env.FOREST_ARENA_CLOUD_OUTBOX_PATH, "utf8"));
+      const pending = queue.jobs.filter(job => job.route.endsWith("/result") && !job.failed);
+      assert.equal(pending.length, 1);
+      pendingId = pending[0].match_id;
+      await ready(start(process.execPath, ["server/api/dist/src/cloud/server.js"]), "FOREST_ARENA_CLOUD_API_READY");
+    }
+    const [exit] = await completion;
     assert.equal(exit, 0, client.output.slice(-800));
     const match = /FOREST_ARENA_CLOUD_RUNTIME_PASS match_id=([a-f0-9-]+) first_id=([a-f0-9-]+)/.exec(client.output);
     assert(match, client.output.slice(-800));
     assert.notEqual(match[1], match[2]);
+    if (env.FOREST_ARENA_VERIFY_RECOVERY === "1") assert.equal(pendingId, match[1]);
     for (const matchId of match.slice(1)) {
       const stored = await call("matches/" + matchId, a.token);
       assert.equal(stored.result.winner_player_id, a.player_id);
       assert.equal(stored.result.reason, "disconnect");
       assert.deepEqual(stored.result, (await call("matches/" + matchId, b.token)).result);
     }
+    if (pendingId) console.log("FIREBASE_RECOVERY_PASS");
     console.log("FIREBASE_DUEL_PASS");
   }
 }
