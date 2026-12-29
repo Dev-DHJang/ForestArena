@@ -26,6 +26,19 @@ func setup(controller: Controller, visual: Node2D, mode: bool, reduce: bool) -> 
 	_shake = Vector2.ZERO
 	queue_redraw()
 
+# Native practice shares the local/LAN event and audio path. The legacy
+# routines keep their lab-only pulses and counters on the impact signal.
+func forest_contact(event: Dictionary) -> void:
+	if event.result not in ["HIT","ARMOR","BLOCK","PERFECT_GUARD"]: return
+	var dir := Vector2(event.direction.x,event.direction.y).normalized()
+	var power := int(event.power)
+	var point := Vector2(event.point.x,event.point.y)
+	var guard: bool = event.result in ["BLOCK","PERFECT_GUARD"]
+	if not reduced: puppet.impact(power,dir,event.defender_id == sim.puppet.fighter_id)
+	sparks.append({"p":point,"dir":dir,"guard":guard,"power":power,"age":0,"dust":false})
+	if power >= 3 and not reduced: _shake = dir * (4.0 if power == 4 else 2.7)
+	_trail.clear()
+
 func on_impact(ctx: HitContext, point: Vector2, result: HitResult, power: int) -> void:
 	if not enhanced: return
 	var dir := result.knockback.normalized()

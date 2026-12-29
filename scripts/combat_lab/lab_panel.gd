@@ -1,6 +1,7 @@
 extends Control
 ## Navigation lives above the touch controls. The picker pauses both fighters.
 const Moves := preload("res://scripts/combat_lab/lab_moves.gd")
+const ForestPicker := preload("res://scripts/combat_lab/forest_picker.gd")
 const Picker := preload("res://scripts/combat_lab/roster_picker.gd")
 const Style := preload("res://scripts/premium_menu/premium_menu_theme.gd")
 const INK := Color("102b30")
@@ -26,13 +27,14 @@ func setup(owner_lab: Node) -> void:
 	get_viewport().size_changed.connect(_fit)
 	_fit()
 	_plate(self, Rect2(12,10,1256,112), Color("102629f9"), 15)
-	_button(self, "roster", "캐릭터 56명", Rect2(22,18,150,44), _open_roster)
-	_button(self, "set", "", Rect2(180,18,200,44), _open_picker)
-	_button(self, "alt", "", Rect2(388,18,260,44), _change.bind("alt"))
-	_button(self, "mode", "", Rect2(672,18,160,44), _change.bind("mode"))
-	_button(self, "who", "", Rect2(840,18,116,44), _change.bind("who"))
-	_button(self, "behavior", "", Rect2(964,18,174,44), _change.bind("behavior"))
-	_button(self, "exit", "나가기", Rect2(1146,18,112,44), lab.back)
+	_button(self,"forest","숲의 4인",Rect2(22,18,127,44),_open_forest)
+	_button(self,"roster","캐릭터 56명",Rect2(157,18,147,44),_open_roster)
+	_button(self,"set","",Rect2(312,18,175,44),_open_picker)
+	_button(self,"alt","",Rect2(495,18,195,44),_change.bind("alt"))
+	_button(self,"mode","",Rect2(698,18,134,44),_change.bind("mode"))
+	_button(self,"who","",Rect2(840,18,104,44),_change.bind("who"))
+	_button(self,"behavior","",Rect2(952,18,186,44),_change.bind("behavior"))
+	_button(self,"exit","나가기",Rect2(1146,18,112,44),lab.back)
 	var names := ["fx","replay","pause","step","slow","heal","boxes","reset"]
 	var titles := ["","같은 입력 재생","","한 단계","","체력 복구","판정 보기","초기화"]
 	var lengths := [153,184,145,126,116,150,155,155]
@@ -137,6 +139,13 @@ func _selected(b: Button, selected: bool) -> void:
 	b.add_theme_color_override("font_color",INK if selected else Style.TEXT)
 
 func _change(key: String) -> void:
+	if lab.forest != null:
+		if key == "alt" or (key == "behavior" and lab.demo):
+			_open_forest()
+			return
+		if key == "who":
+			lab.select_forest((lab.forest.index+1)%4,lab.forest.move,lab.demo)
+			return
 	if lab.sheet != null and (key == "alt" or (key == "behavior" and lab.demo)):
 		_open_roster()
 		return
@@ -154,6 +163,8 @@ func _tool(key: String) -> void:
 		"fx":
 			lab.enhanced = not lab.enhanced
 			lab.puppet_visual.enhanced = lab.enhanced
+			lab.sync_effects()
+			lab.partner_visual.sync_visual(0.0)
 			lab.get_node("Effects").enhanced = lab.enhanced
 			if not lab.enhanced: lab.puppet_visual.release_pose()
 			lab.get_node("Camera").offset = lab.get_node("Effects").shake()
@@ -169,11 +180,17 @@ func _tool(key: String) -> void:
 	refresh()
 
 func _open_roster() -> void:
+	_show_selector(Picker)
+
+func _open_forest() -> void:
+	_show_selector(ForestPicker)
+
+func _show_selector(selector: Script) -> void:
 	if choosing: return
 	choosing = true
 	_paused_before = lab.stopped
 	lab.pause(true)
-	_picker = Picker.new()
+	_picker = selector.new()
 	add_child(_picker)
 	_place(_picker, Rect2(0,0,1280,720))
 	_picker.setup(self)
@@ -195,7 +212,7 @@ func _open_picker() -> void:
 		var item: Array = Moves.SETS[i]
 		var title := "%02d   %s\n%s" % [i + 1,item[0],item[1]]
 		var b := _button(_picker,"set%d" % i,title,Rect2(208+(i%3)*292,201+floori(i/3.0)*97,280,85),_select.bind(i))
-		_selected(b, lab.sheet == null and lab.style == i)
+		_selected(b, lab.sheet == null and lab.forest == null and lab.style == i)
 
 func close_picker() -> void:
 	if not choosing: return
@@ -206,6 +223,8 @@ func close_picker() -> void:
 func _select(index: int) -> void:
 	close_picker()
 	lab.sheet = null
+	lab.forest = null
+	lab.routine = 0
 	lab.style = index
 	lab.alternate = false
 	lab.reset_session()
@@ -224,7 +243,9 @@ func refresh() -> void:
 	buttons.heal.disabled = lab.replay
 	buttons.replay.disabled = lab.duration == 0
 	var roster: bool = lab.sheet != null
-	_selected(buttons.set,not roster)
+	var forest: bool = lab.forest != null
+	_selected(buttons.set,not roster and not forest)
+	_selected(buttons.forest,forest)
 	_selected(buttons.roster,roster)
 	buttons.roster.text = "캐릭터 56명" if not roster else "캐릭터 변경"
 	for i: int in 6:
@@ -242,7 +263,13 @@ func refresh() -> void:
 		else:
 			buttons.quick4.text = "필살A"
 			buttons.quick5.text = "필살B"
-		fit_text(buttons.alt,244,17)
+	if forest:
+		buttons.set.text = "12세트로 전환"
+		buttons.who.text = lab.Forest.NAMES[lab.forest.index]
+		buttons.alt.text = lab.forest.description() + "  ▾"
+		if lab.demo: buttons.behavior.text = "시범 기술 변경"
+	for button: Button in [buttons.forest,buttons.roster,buttons.set,buttons.alt,buttons.mode,buttons.behavior]:
+		fit_text(button,button.size.x-25,17)
 	_selected(buttons.mode,lab.demo)
 	_selected(buttons.fx,lab.enhanced)
 	_selected(buttons.replay,lab.replay)
@@ -258,6 +285,9 @@ func refresh() -> void:
 	var mark := "재생" if lab.replay else "기록"
 	_stats.text = "%s %d    ·    %d연타    ·    총 피해 %.0f    %s" % [mark,sim.tick,lab.sim.chain,lab.sim.total_damage,lab.sim.last_outcome]
 	_hint.text = Moves.HINTS[lab.style][int(lab.alternate)]
+	if forest:
+		var guide: String = "시범 반복" if lab.demo else lab.Forest.INPUTS[lab.forest.move]
+		_hint.text = "%s   ·   %s   /   %s" % [buttons.who.text,lab.forest.description(),guide]
 	if roster:
 		var m: Dictionary = lab.sheet.chosen()
 		var prefix := "반복" if lab.demo else "특수"
