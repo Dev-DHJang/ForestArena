@@ -10,6 +10,7 @@
 - 현재 전투 개선은 [ADR-036](../../product/decisions.md#adr-036-전투-입력-여유와-낙하-장외-처리)에 따라 경직·다운·가드 붕괴2배, 동작 전체 콤보 입력, 아래 낙하 뒤 비표시1초 탈락과 LAN6를 사용한다. 실제 Android 검사는 추후 별도 진행한다.
 - [ADR-039](../../product/decisions.md#adr-039-약공격-연계와-특수기신기-게이지)에 따라 중간 약공격 20틱과 종료 후 6틱 연계, 특수기·신기별 게이지 두 칸을 적용한다. 지상 피니시는 다운 36틱·기상 보호 12틱이다. [전투 개편 기록](../../../_workspace/combat-gear-refresh/04_closeout.md)에 검증 범위를 남긴다.
 - 조약돌 요요의 장비·게이지·AI 선택·LAN6는 [현재 장비 규칙](../../gameplay/pebble-yoyo.md)을 따른다. 2026-11-02 사용자 채택 뒤 자현·나비 사용 모션4종과 나비 대기 위치 보정1종을 등록했다. 기기 검증은 별도 기록한다.
+- ADR-041의 [Firebase 비공개 시험](../../engineering/firebase-duel.md)은 별도 빌드·시험 환경으로 한정한다. 로컬 모의 서비스와 1대1 연결은 `./scripts/verify-firebase.sh`로 검사한다. 실서비스·기기 확인과 구분한다.
 - LAN·게스트 데모는 [LAN 안내](../../gameplay/lan-1v1-play.md)와 [데모 설치](../../gameplay/demo-install.md), 개발 DB는 [데이터베이스](../../engineering/database.md)를 따른다. 정식 인터넷 온라인·Story 보상·성장·경제는 승인된 별도 범위가 아니면 구현하지 않는다.
 - 동시 작업·검사 선택·파일 정리는 [프로젝트 관리](../project-maintenance.md), 역할·배정은 [팀 명세](team-spec.md)가 기준이다. 과거 완료 항목은 개별 작업 기록과 Git 이력에서 찾는다.
 

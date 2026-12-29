@@ -91,3 +91,15 @@ print("Premium menu runtime assets and font license: PASS")
 PYCODE
 
 echo "Android APK contract verification passed."
+
+# Keep Firebase out of every regular debug/demo export, even after a cloud build.
+if "$aapt_path" dump xmltree "$apk_path" AndroidManifest.xml | grep -F 'org.godotengine.plugin.v2.ForestFirebase' >/dev/null; then
+    cloud=1
+else
+    cloud=0
+fi
+if [ "$cloud" = 1 ] && [ -z "${FOREST_ARENA_FIREBASE_CONFIG:-}" ] ||
+   [ "$cloud" = 0 ] && [ -n "${FOREST_ARENA_FIREBASE_CONFIG:-}" ]; then
+    echo "Firebase plugin and Android build mode differ" >&2
+    exit 1
+fi

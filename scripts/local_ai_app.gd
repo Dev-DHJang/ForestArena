@@ -47,6 +47,8 @@ var team_size := 2
 var ai_accessories: Dictionary = {}
 var active_config: LocalMatchConfig
 var haptic_request_count := 0
+const CloudMenu = preload("res://scripts/cloud_duel_menu.gd")
+var cloud_menu: CloudMenu
 var lan_client: LanMatchClient
 var lan_host_code := ""
 var lan_invite_code := ""
@@ -100,6 +102,11 @@ func _ready() -> void:
 	lan_client.result_sync_changed.connect(_on_lan_result_sync)
 	lan_client.rematch_changed.connect(_on_lan_rematch_changed)
 	lan_client.failed.connect(_on_lan_failed)
+	if Engine.has_singleton("ForestFirebase"):
+		var cloud_client := CloudMenu.Client.new()
+		add_child(cloud_client)
+		if cloud_client.configure(Engine.get_singleton("ForestFirebase"), catalog):
+			cloud_menu = CloudMenu.new(self, cloud_client)
 	demo_guest = DemoGuestClient.new()
 	demo_guest.session_path = demo_guest_session_path
 	add_child(demo_guest)
@@ -520,7 +527,14 @@ func _demo_error(code: String) -> String:
 	}.get(code, "게스트 서버 연결 실패. 같은 네트워크와 서버 실행 상태를 확인하세요. (%s)" % code)
 
 
+func _cloud_room() -> bool:
+	return cloud_menu != null and not cloud_menu.code.is_empty()
+
+
 func _on_lan_room_created(invite_code: String) -> void:
+	if _cloud_room():
+		_run_system_navigation(cloud_menu.waiting)
+		return
 	_run_system_navigation(_show_lan_waiting.bind(invite_code))
 
 func _show_lan_waiting(invite_code: String) -> void:
@@ -546,7 +560,7 @@ func _show_lan_waiting(invite_code: String) -> void:
 	ui.button("방 닫기", _confirm_menu09_leave_lan, Rect2(899, 607, 317, 72))
 
 func _confirm_menu09_leave_lan() -> void:
-	if _menu09_rooms_from_mode and menu09_match_view != null:
+	if not _cloud_room() and _menu09_rooms_from_mode and menu09_match_view != null:
 		menu09_match_view.info("대전방을 닫을까요?", "방을 닫으면 현재 초대 코드로 입장할 수 없습니다.", _leave_lan_to_menu, "방 닫기")
 	else: _leave_lan_to_menu()
 
@@ -672,7 +686,7 @@ func _show_lan_leave_confirm() -> void:
 	match_scene.get_node("Interface/TouchCommandSource").release_all_touches()
 	match_scene._release_semantic_actions()
 	match_scene.get_node("Interface").visible = false
-	_new_page("LAN 대전에서 나갈까요?", false)
+	_new_page("인터넷 대전에서 나갈까요?" if _cloud_room() else "LAN 대전에서 나갈까요?", false)
 	_label("확인하는 동안에도 서버의 경기는 계속됩니다.", 18)
 	_button("계속 플레이", _show_lan_match_controls)
 	_button("대전 나가기", _leave_lan_to_menu)
@@ -714,12 +728,13 @@ func _show_lan_result(result: Dictionary) -> void:
 	if not last_lan_result_id.is_empty():
 		lan_result_sync_label = _label(_lan_sync_text(String(result.get("result_sync", "pending"))), 18)
 	_button("같은 조건으로 재대전 요청", _request_lan_rematch)
-	_button("LAN 메뉴", _leave_lan_to_menu)
+	_button("인터넷 대전" if _cloud_room() else "LAN 메뉴", _leave_lan_to_menu)
 	_button("로비", _leave_lan_to_home)
 
 
 func _lan_sync_text(value: String) -> String:
-	return {"stored": "LAN 경기 기록 저장 완료", "pending": "LAN 경기 기록 전송 대기 · 서버가 자동 재시도합니다.", "failed": "LAN 경기 기록 전송 실패 · 서버 확인이 필요합니다.", "save_failed": "LAN 경기 기록 저장 실패 · 서버 저장 공간 확인이 필요합니다."}.get(value, "LAN 경기 기록 확인 중")
+	var text: String = {"stored": "LAN 경기 기록 저장 완료", "pending": "LAN 경기 기록 전송 대기 · 서버가 자동 재시도합니다.", "failed": "LAN 경기 기록 전송 실패 · 서버 확인이 필요합니다.", "save_failed": "LAN 경기 기록 저장 실패 · 서버 저장 공간 확인이 필요합니다."}.get(value, "LAN 경기 기록 확인 중")
+	return text.replace("LAN", "인터넷") if _cloud_room() else text
 
 func _on_lan_result_sync(match_id: String, value: String) -> void:
 	if match_id != last_lan_result_id: return
@@ -737,6 +752,9 @@ func _on_lan_rematch_changed(ready_slots: Array, closed: bool) -> void:
 	if closed:
 		_close_match()
 		lan_client.stop()
+		if _cloud_room():
+			cloud_menu.finish("방이 종료되었습니다.")
+			return
 		message = "LAN 방이 종료되었습니다."
 		_show_lan_menu()
 	elif lan_status_label != null and is_instance_valid(lan_status_label):
@@ -756,6 +774,9 @@ func _on_lan_failed(code: String) -> void:
 	if qa_session != null: qa_session.last_lan_error = code
 	ForestArenaAudio.play_event(&"ui_error", {})
 	_close_match()
+	if _cloud_room():
+		_run_system_navigation(cloud_menu.finish.bind("인터넷 연결 실패 · " + _lan_reason_text(code)))
+		return
 	message = "LAN 연결 실패: " + _lan_reason_text(code)
 	_run_system_navigation(_show_lan_menu)
 
@@ -782,12 +803,16 @@ func _leave_lan_to_menu() -> void:
 	demo_guest.cancel()
 	lan_client.leave()
 	_close_match()
+	if _cloud_room():
+		cloud_menu.finish()
+		return
 	_show_lan_menu()
 
 
 func _leave_lan_to_home() -> void:
 	lan_client.leave()
 	_close_match()
+	if _cloud_room(): cloud_menu.finish("", true)
 	_show_home()
 
 func _show_premium_menu(menu_id: String, params: Dictionary = {}) -> void:
@@ -1358,6 +1383,8 @@ func handle_back_request(request_msec: int = -1) -> void:
 		if menu_router.handle_back(): return
 	if menu09_match_view != null and menu09_match_view.close_overlay(): return
 	match screen:
+		"cloud_lobby":
+			cloud_menu.back()
 		"shop", "accessibility", "unavailable", "mode_select", "rank_lobby":
 			_show_home()
 		"prepare":

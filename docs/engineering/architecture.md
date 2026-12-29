@@ -56,6 +56,10 @@
 | LoadoutBuilder | 소스 비변경 런타임 프로필 생성 |
 | VisualAdapter | 의미 상태·이벤트를 애니메이션과 VFX로 표현 |
 
+## 비공개 클라우드 시험
+
+ADR-041의 [Firebase 1대1 시험](firebase-duel.md)은 별도 API와 저장 환경을 사용한다. LAN6의 최신 판정과 화면을 공유하며 사설망 접속과 인터넷 인증은 분리한다. 아래 로컬 서버 범위는 그대로 둔다.
+
 ## 로컬 온라인 개발 경계
 
 ADR-008·026의 로컬 2인 기반에서는 Godot headless 서버가 60Hz 전투 결과를 정한다. 클라이언트는 `CombatIntent`에 대응하는 의미 입력만 보내고 20Hz snapshot을 표시한다. TypeScript API는 게스트 인증·2인 매칭·ticket·결과 저장을 맡고 게임 서버는 PostgreSQL에 직접 연결하지 않는다. 클라우드, 8인전, 정식 계정과 운영 배포는 Phase 7 정식 범위에 남긴다.

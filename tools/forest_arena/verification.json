@@ -1193,6 +1193,21 @@
       "godot": true
     },
     {
+      "id": "cloud-mobile",
+      "command": [
+        "godot",
+        "--headless",
+        "--path",
+        ".",
+        "res://tests/cloud_mobile.tscn"
+      ],
+      "suites": [
+        "network",
+        "android"
+      ],
+      "godot": true
+    },
+    {
       "id": "lan_result_outbox",
       "command": [
         "godot",

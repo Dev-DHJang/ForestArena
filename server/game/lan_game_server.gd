@@ -34,10 +34,10 @@ const RESULT_OUTBOX = preload("res://server/game/lan_result_outbox.gd")
 var result_outbox: LanResultOutbox
 var current_match_id := ""
 var last_room_heartbeat_msec := 0
+var _cloud := false
 
 
 func _ready() -> void:
-	catalog = LocalPlayCatalog.new().combat
 	var port := int(OS.get_environment("FOREST_ARENA_LAN_PORT"))
 	if port <= 0: port = 7777
 	var bind_host := OS.get_environment("FOREST_ARENA_LAN_BIND_HOST")
@@ -57,20 +57,25 @@ func _ready() -> void:
 		push_error("LAN requires explicit private bind IP, API URL, service token and matching CIDR")
 		get_tree().quit(2)
 		return
-	result_outbox = RESULT_OUTBOX.new()
-	add_child(result_outbox)
 	var outbox_path := OS.get_environment("FOREST_ARENA_LAN_OUTBOX_PATH")
 	# Test runs must never touch the regular server queue.
 	var qa_run := OS.get_environment("FOREST_ARENA_QA_RUN")
 	if outbox_path.is_empty() and not qa_run.is_empty(): outbox_path = "user://qa/".path_join(qa_run.validate_filename()).path_join("lan_result_outbox_v01.json")
-	if not result_outbox.configure(auth_api_url, service_token, outbox_path):
-		push_error("LAN result queue needs recovery: " + result_outbox.error)
+	_start_listener(port, bind_host, outbox_path)
+
+
+func _start_listener(port: int, bind_host: String, outbox_path: String) -> void:
+	catalog = LocalPlayCatalog.new().combat
+	result_outbox = RESULT_OUTBOX.new()
+	add_child(result_outbox)
+	if not result_outbox.configure(auth_api_url, service_token, outbox_path, _cloud):
+		push_error("Match result queue needs recovery: " + result_outbox.error)
 		get_tree().quit(4)
 		return
 	result_outbox.sync_changed.connect(_on_result_sync)
 	var error := peer.create_server(port, bind_host)
 	if error != OK:
-		push_error("LAN server could not bind %s:%d error=%s" % [bind_host, port, error])
+		push_error("Match server could not bind %s:%d error=%s" % [bind_host, port, error])
 		get_tree().quit(3)
 		return
 	peer.peer_connected.connect(_on_peer_connected)
@@ -84,7 +89,8 @@ func _ready() -> void:
 	controller.pause_match(true)
 	controller.match_ended.connect(_on_match_ended)
 	controller.presentation_event.connect(_on_presentation_event)
-	print("FOREST_ARENA_LAN_READY %s" % LanInvite.host_code(advertised_url, api_url))
+	if _cloud: print("FOREST_ARENA_CLOUD_READY")
+	else: print("FOREST_ARENA_LAN_READY %s" % LanInvite.host_code(advertised_url, api_url))
 
 
 func _process(_delta: float) -> void:
@@ -95,7 +101,7 @@ func _process(_delta: float) -> void:
 		_handle_packet(sender, packet.get_string_from_utf8())
 	_flush_disconnects()
 	_check_deadlines()
-	if not room_code.is_empty() and clients.size() == 1 and not running and not ended and Time.get_ticks_msec() - last_room_heartbeat_msec >= 30_000:
+	if not _cloud and not room_code.is_empty() and clients.size() == 1 and not running and not ended and Time.get_ticks_msec() - last_room_heartbeat_msec >= 30_000:
 		_register_room("waiting")
 
 
@@ -122,13 +128,16 @@ func _handle_packet(peer_id: int, raw: String) -> void:
 		_reject(peer_id, "invalid_json")
 		return
 	var message: Dictionary = parsed
-	if int(message.get("protocol_version", 0)) != PROTOCOL_VERSION:
+	if message.get("protocol_version") != PROTOCOL_VERSION or (message.get("cloud_version") != LanMatchClient.CLOUD_VERSION if _cloud else message.has("cloud_version")):
 		_reject(peer_id, "unsupported_protocol")
 		return
-	match String(message.get("type", "")):
+	if not message.get("type") is String:
+		_reject(peer_id, "unknown_message")
+		return
+	match message.type:
 		"create_room", "join_room", "resume": _authenticate(peer_id, message)
 		"input": _input_message(peer_id, message)
-		"rematch": _rematch(peer_id, bool(message.get("ready", false)))
+		"rematch": _rematch(peer_id, message.get("ready") is bool and message.ready)
 		"leave": _leave(peer_id)
 		"ping": _send(peer_id, {"type": "pong"})
 		_: _send(peer_id, {"type": "error", "code": "unknown_message"})
@@ -142,12 +151,17 @@ func _authenticate(peer_id: int, message: Dictionary) -> void:
 	if not token is String or token.is_empty():
 		_reject(peer_id, "authentication_required")
 		return
+	_request_auth(peer_id, message, "/internal/v1/lan/auth", {"access_token": token, "existing_player_ids": clients.values().map(func(value: Dictionary) -> String: return String(value.player_id))})
+
+
+func _request_auth(peer_id: int, message: Dictionary, route: String, payload: Dictionary) -> void:
 	var request := HTTPRequest.new()
+	request.max_redirects = 0
 	request.timeout = 8.0
 	add_child(request)
 	pending_auth[peer_id] = request
 	request.request_completed.connect(_auth_completed.bind(peer_id, message, request), CONNECT_ONE_SHOT)
-	var error := request.request(auth_api_url + "/internal/v1/lan/auth", ["Content-Type: application/json", "x-forest-arena-service-token: " + service_token], HTTPClient.METHOD_POST, JSON.stringify({"access_token": token, "existing_player_ids": clients.values().map(func(value: Dictionary) -> String: return String(value.player_id))}))
+	var error := request.request(auth_api_url + route, ["Content-Type: application/json", "x-forest-arena-service-token: " + service_token], HTTPClient.METHOD_POST, JSON.stringify(payload))
 	if error != OK:
 		pending_auth.erase(peer_id)
 		request.queue_free()
@@ -165,7 +179,10 @@ func _auth_completed(result: int, status: int, _headers: PackedStringArray, body
 		_reject(peer_id, "authentication_timeout" if result == HTTPRequest.RESULT_TIMEOUT else "authentication_unavailable")
 		return
 	if status != 200 or not profile is Dictionary:
-		_reject(peer_id, "nickname_required" if status == 409 else "authentication_failed")
+		if _cloud and (status >= 500 or status in [408, 429]):
+			_reject(peer_id, "authentication_unavailable")
+		else:
+			_reject(peer_id, "nickname_required" if not _cloud and status == 409 else "authentication_failed")
 		return
 	var player_id := String(profile.get("player_id", ""))
 	var nickname := LanMatchClient._valid_nickname(profile.get("nickname", ""))
@@ -180,11 +197,11 @@ func _auth_completed(result: int, status: int, _headers: PackedStringArray, body
 		if String(profile.get("canonical_players", {}).get(String(client.player_id), client.player_id)) == player_id:
 			_reject(peer_id, "duplicate_guest")
 			return
-	if kind == "create_room": _create_room(peer_id, message.get("selection", {}), nickname, player_id)
+	if kind == "create_room": _create_room(peer_id, message.get("selection", {}), nickname, player_id, message.get("room_code", "") if _cloud else "")
 	else: _join_room(peer_id, String(message.get("room_code", "")), message.get("selection", {}), nickname, player_id)
 
 
-func _create_room(peer_id: int, value: Variant, nickname_value: Variant, player_id: String) -> void:
+func _create_room(peer_id: int, value: Variant, nickname_value: Variant, player_id: String, approved_code := "") -> void:
 	if not room_code.is_empty():
 		_reject(peer_id, "server_busy")
 		return
@@ -196,10 +213,10 @@ func _create_room(peer_id: int, value: Variant, nickname_value: Variant, player_
 	if nickname.is_empty():
 		_reject(peer_id, "invalid_nickname")
 		return
-	room_code = _new_room_code()
+	room_code = approved_code if _cloud else _new_room_code()
 	_register_client(peer_id, 1, selection, nickname, player_id)
 	_register_room("waiting")
-	_send(peer_id, {"type": "room_created", "room_code": room_code, "invite_code": LanInvite.invite_code(advertised_url, room_code, api_url), "slot": 1, "reconnect_token": clients[1].reconnect_token, "names": _participant_names()})
+	_send(peer_id, {"type": "room_created", "room_code": room_code, "invite_code": room_code if _cloud else LanInvite.invite_code(advertised_url, room_code, api_url), "slot": 1, "reconnect_token": clients[1].reconnect_token, "names": _participant_names()})
 	_send(peer_id, {"type": "room_waiting", "room_code": room_code})
 
 
@@ -247,12 +264,12 @@ func _start_match() -> void:
 		_reset_room()
 		return
 	current_match_id = DbProfileClient._uuid()
-	_register_room("closed")
+	if not _cloud: _register_room("closed")
 	var participants: Array[Dictionary] = []
 	for slot: int in [1, 2]:
 		var selection: LoadoutSelection = clients[slot].selection
 		participants.append({"player_id": clients[slot].player_id, "slot": slot, "character_id": String(selection.character_id), "accessory_id": String(selection.accessory_id)})
-	result_outbox.enqueue("/internal/v1/lan/matches/" + current_match_id + "/register", {"participants": participants, "room_code": room_code}, current_match_id)
+	result_outbox.enqueue(result_outbox.route_prefix + "matches/" + current_match_id + "/register", {"participants": participants, "room_code": room_code}, current_match_id)
 	match_seed = int(Time.get_ticks_usec() & 0x7fffffff)
 	for slot: int in [1, 2]:
 		var client: Dictionary = clients[slot]
@@ -273,7 +290,9 @@ func _start_match() -> void:
 func _selection_from(value: Variant) -> LoadoutSelection:
 	if not value is Dictionary: return null
 	var source: Dictionary = value
-	if int(source.get("schema_version", 0)) != 1: return null
+	if source.get("schema_version") != 1: return null
+	for key: String in ["character_id", "job_id", "accessory_id"]:
+		if not source.get(key, "") is String: return null
 	var selection := LoadoutSelection.new()
 	selection.character_id = StringName(source.get("character_id", ""))
 	selection.job_id = StringName(source.get("job_id", ""))
@@ -293,6 +312,14 @@ func _input_message(peer_id: int, message: Dictionary) -> void:
 	if not running or not peer_to_slot.has(peer_id): return
 	var slot := int(peer_to_slot[peer_id])
 	var client: Dictionary = clients[slot]
+	for field: String in ["seq", "direction", "edge"]:
+		var number: Variant = message.get(field)
+		if not (number is float or number is int) or number < 0 or number > 2147483647 or int(number) != number:
+			_reject(peer_id, "invalid_input")
+			return
+	if not message.get("action_id") is String:
+		_reject(peer_id, "invalid_input")
+		return
 	var seq := int(message.get("seq", -1))
 	if seq <= int(client.last_seq): return
 	var action := String(message.get("action_id", ""))
@@ -371,7 +398,7 @@ func _on_match_ended(winner_id: StringName) -> void:
 	var reason := "draw" if controller.is_draw else ending_reason
 	var result := {"type": "match_end", "reason": reason, "winner_slot": winner_slot, "final_tick": controller.tick, "snapshot_hash": controller.snapshot_hash()}
 	var winner_player: Variant = clients[winner_slot].player_id if winner_slot in [1, 2] else null
-	var saved := result_outbox.enqueue("/internal/v1/lan/matches/" + current_match_id + "/result", {"reason": reason, "winner_player_id": winner_player, "final_tick": controller.tick, "snapshot_hash": controller.snapshot_hash()}, current_match_id)
+	var saved := result_outbox.enqueue(result_outbox.route_prefix + "matches/" + current_match_id + "/result", {"reason": reason, "winner_player_id": winner_player, "final_tick": controller.tick, "snapshot_hash": controller.snapshot_hash()}, current_match_id)
 	result.match_id = current_match_id
 	result.result_sync = result_outbox.state_for(current_match_id) if saved else "save_failed"
 	if OS.is_debug_build() and not OS.get_environment("FOREST_ARENA_QA_RUN").is_empty():
@@ -464,6 +491,7 @@ func _send(peer_id: int, message: Dictionary) -> void:
 	var socket := peer.get_peer(peer_id)
 	if socket == null or socket.get_ready_state() != WebSocketPeer.STATE_OPEN: return
 	message["protocol_version"] = PROTOCOL_VERSION
+	if _cloud: message["cloud_version"] = LanMatchClient.CLOUD_VERSION
 	peer.set_target_peer(peer_id)
 	peer.put_packet(JSON.stringify(message).to_utf8_buffer())
 
