@@ -27,6 +27,8 @@ COPY --chown=forestarena:forestarena . .
 COPY --chown=forestarena:forestarena server/game/project.server.godot /game/project.godot
 RUN chown forestarena:forestarena /game
 USER forestarena
-RUN godot --headless --path /game --editor --quit
+RUN godot --headless --path /game --import && \
+    godot --headless --path /game --check-only --script res://server/game/game_server.gd && \
+    godot --headless --path /game --check-only --script res://server/game/cloud_game_server.gd
 EXPOSE 7777
 CMD ["godot", "--headless", "--path", "/game", "res://server/game/game_server.tscn"]

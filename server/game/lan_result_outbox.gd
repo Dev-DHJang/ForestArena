@@ -6,6 +6,7 @@ signal sync_changed(match_id: String, state: String)
 const SCHEMA_VERSION := 1
 var storage_path := "user://lan_result_outbox_v01.json"
 var api_url := ""
+var route_prefix := "/internal/v1/lan/"
 var service_token := ""
 var jobs: Array[Dictionary] = []
 var error := ""
@@ -16,7 +17,8 @@ var _next_attempt_msec := 0
 var _failures := 0
 var _dirty := false
 
-func configure(endpoint: String, token: String, path: String = "") -> bool:
+func configure(endpoint: String, token: String, path: String = "", cloud := false) -> bool:
+	route_prefix = "/internal/cloud/v1/" if cloud else "/internal/v1/lan/"
 	api_url = endpoint.trim_suffix("/")
 	service_token = token
 	if not path.is_empty(): storage_path = path
@@ -25,7 +27,7 @@ func configure(endpoint: String, token: String, path: String = "") -> bool:
 	return true
 
 func enqueue(route: String, payload: Dictionary, match_id: String = "") -> bool:
-	if not ready_to_send: return false
+	if not ready_to_send or not route.begins_with(route_prefix): return false
 	var job := {"id": DbProfileClient._uuid(), "route": route, "payload": payload.duplicate(true), "match_id": match_id, "endpoint": api_url, "failed": false}
 	jobs.append(job)
 	_dirty = true
@@ -52,6 +54,7 @@ func _process(_delta: float) -> void:
 		# A malformed registration must not let its result overtake it.
 		if bool(job.failed) or _blocked(job): continue
 		_request = HTTPRequest.new()
+		_request.max_redirects = 0
 		_request.timeout = 8.0
 		add_child(_request)
 		_active_id = String(job.id)
@@ -102,7 +105,7 @@ func _completed(result: int, status: int, _headers: PackedStringArray, body: Pac
 			sync_changed.emit(String(job.match_id), "pending")
 		error = "http_%d" % status if status > 0 else "connection_failed"
 		_next_attempt_msec = Time.get_ticks_msec() + mini(60, int(pow(2, mini(_failures, 6)))) * 1000
-		print("FOREST_ARENA_LAN_SYNC " + JSON.stringify({"state": "failed" if bool(jobs[index].failed) else "pending", "status": status, "match_id": job.match_id}))
+		print(("FOREST_ARENA_CLOUD_SYNC " if route_prefix == "/internal/cloud/v1/" else "FOREST_ARENA_LAN_SYNC ") + JSON.stringify({"state": "failed" if bool(jobs[index].failed) else "pending", "status": status, "match_id": job.match_id}))
 	_active_id = ""
 
 func retry_failed() -> bool:
@@ -126,7 +129,7 @@ func _valid(value: Dictionary) -> bool:
 		for key: String in ["id", "route", "match_id", "endpoint"]:
 			if not job.get(key) is String: return false
 		if not job.get("payload") is Dictionary or not job.get("failed") is bool: return false
-		if not String(job.route).begins_with("/internal/v1/lan/") or job.endpoint != api_url: return false
+		if not String(job.route).begins_with(route_prefix) or job.endpoint != api_url: return false
 	return true
 
 func _load() -> bool:
