@@ -61,6 +61,8 @@ Forest Arena는 발판이 있는 경기장에서 3등신 동물 캐릭터가 상
 
 ## 현재 상태
 
+- [Firebase 비공개 1대1](docs/engineering/firebase-duel.md)은 별도 시험용 Android 빌드에서 제공한다. 로컬 인증·저장·전투 통합 검사는 `./scripts/verify-firebase.sh`로 실행한다. 실제 클라우드 배포와 기기 시험은 별도다.
+
 - 자현·나비 전투와 승인 모션의 최신 구현·기기 확인 범위는 [현재 작업 상태](docs/operations/harness/operating-index.md)를 따른다.
 
 - 프리미엄 메뉴의 실제 기록·친구·순위와 통합 프로필은 [메뉴 기능 v01](docs/ui/menu-features-v01.md)을 따른다. 개발 서버 범위이며 보상·재화·채팅은 포함하지 않는다.
@@ -90,7 +92,7 @@ Forest Arena는 발판이 있는 경기장에서 3등신 동물 캐릭터가 상
 - 미확인: 최신 전체 모션 묶음의 실제 물리 Android 기기 터치·중단/복귀·성능 재검.
 - 개발 기반: 기존 PostgreSQL·TypeScript 개발 흐름을 유지하며, 별도 데모 DB/API와 Godot LAN headless
   서버가 자현·나비와 허용 장비의 1대1을60Hz로 판정하고20Hz 상태를 전송한다. LAN protocol6은 이전1·2·3·4·5와 함께 사용할 수 없다.
-- 미구현: Story 대화·보상·성장·경제, 복수 장신구 동시 장착, 클라우드·8인 정식 온라인,
+- 미구현: Story 대화·보상·성장·경제, 복수 장신구 동시 장착, 정식 클라우드 운영·8인 온라인,
   출시용 서명·AAB·스토어 등록.
 
 음원 생성·신호 검사는 Python NumPy와 ffmpeg가 필요하다. `python3 tools/forest_arena/verify_audio_v01.py`로 음원 파일·출처 확인값·반복 경계를 검사한다.

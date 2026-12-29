@@ -1,0 +1,7 @@
+# 외부 도구 조사와 반영 · 2026-12-29
+
+- Android에서는 [Godot Android 플러그인 v2](https://docs.godotengine.org/en/stable/tutorials/platform/android/android_plugin.html)로 [Firebase Auth 25.0.0](https://dl.google.com/dl/android/maven2/com/google/firebase/firebase-auth/25.0.0/firebase-auth-25.0.0.pom)을 시험 빌드에만 포함했다. 공식 배포 파일의 [Android SDK 이용 조건](https://developer.android.com/studio/terms.html)과 [Firebase 서비스 약관](https://firebase.google.com/terms)을 따른다. 기존 개발용 평문 갱신 토큰이나 비공식 Godot 라이브러리를 클라우드에서 쓰지 않는다. 일반 APK보다 약 5.6MB 커졌다. 두 APK에서 플러그인 포함·제외와 기본 패키지·브랜딩을 검사했다.
+- 서버는 [firebase-admin 14.7.0](https://github.com/firebase/firebase-admin-node)과 [Firestore 9.4.1](https://github.com/googleapis/google-cloud-node/tree/main/packages/firestore)을 사용한다. 두 패키지의 라이선스는 Apache-2.0이다. npm 잠금 파일과 배포 패키지의 라이선스 파일을 보존한다. 프로젝트의 Node.js 22 지원을 위해 database-types는 1.0.22로 지정했다. 9.1.0의 간접 의존성 경고 6건은 9.4.1로 수정하고 npm audit --omit=dev에서 0건을 확인했다.
+- [Firebase CLI](https://github.com/firebase/firebase-tools) 15.15.0(MIT)을 검사 폴더에만 설치한다. 16.0.1은 JDK 25를 요구해 이 환경의 JDK 21과 호환되지 않았다. [보안 규칙](https://firebase.google.com/docs/firestore/security/get-started)의 클라이언트 차단은 로컬 검사에 포함했다.
+- [nginx](https://nginx.org/en/docs/http/websocket.html) 공식 이미지 1.30.9를 이미지 지문으로 고정했다. TLS 1.3으로 로컬 컨테이너 WebSocket 연결을 확인했다. 배포자는 [라이선스](https://nginx.org/LICENSE)와 이미지에 포함된 고지를 보존한다. 실제 인증서와 인터넷 연결은 미확인이다.
+- 복구 시 시험용 APK 대신 일반 APK를 사용하고 전용 API·전투 서버를 중지한다. 이전 버전으로 되돌릴 때 패키지와 잠금 파일을 함께 되돌린다. 클라우드 DB는 자동 삭제하지 않는다.

@@ -39,6 +39,7 @@
 | 화면과 터치 조작은 어떻게 구성하는가? | [기능과 사용자 경험](gameplay/features-and-ux.md) | [비전투 화면 데이터](ui/non-combat-ui-v01.json), [Penpot 설계 기준](ui/penpot-setup.md), [숲빛 v06 런타임 연결](ui/forestlight-runtime-v06.md) |
 | 코드를 어떤 책임으로 나누는가? | [코드 구조](engineering/architecture.md) | [공용 데이터 형식](#공용-데이터-형식) |
 | 관리자 웹을 어떻게 실행·복구하는가? | [로컬 관리자 웹](engineering/admin-web.md) | [개발계 데이터베이스](engineering/database.md) |
+| Firebase 비공개 대전을 어떻게 검사·배포하는가? | [시험용 서버와 Android 빌드](engineering/firebase-duel.md) | [ADR-041](product/decisions.md#adr-041-firebase-비공개-인터넷-1대1-시험) |
 | 개발계 DB를 어떻게 실행하는가? | [개발계 데이터베이스](engineering/database.md) | [코드 구조](engineering/architecture.md) |
 | 모션이 의도한 행동으로 보이는지 어떻게 확인하는가? | [모션 행위 표현 검토](content/motion-action-review.md) | [콘텐츠 제작 원칙](content/art-and-audio.md), [AI 역할](operations/harness/team-spec.md) |
 | 모션마다 캐릭터 크기·비율·외형을 어떻게 유지하는가? | [대전 모션용 대표 이미지](content/combat-character-references.md) | 승인 세트·다각도 이미지·참조 첨부·몸 기준 크기, [현재 모션 차이 검토 목록](../_workspace/motion-reference-consistency-audit/review-list.md) |
