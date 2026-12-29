@@ -282,6 +282,13 @@ func _resolve_contact(context: HitContext, overlap: Rect2) -> HitResult:
 	var broken := result.type == HitResult.Type.BLOCK and guard_before > 0.0 and target.runtime_state.guard_durability <= 0.0
 	var power := 1 if attack.action_id == &"attack_light" else 3
 	if attack.is_finisher or attack.action_id == &"attack_special": power = 4
+	# Only the closing pulse gets a heavy shake. This is event intensity,
+	# independent of damage, attack windows, stagger or knockback.
+	if attack.uses_overhead_sweep and attack.pull_ticks > 0:
+		power = 2
+	elif attack.max_hits_per_target > 1 and attack.hit_windows.is_empty() and attack.action_id == &"attack_special":
+		var key := "%s:%d:%s" % [context.attacker.fighter_id,context.attacker.activation_serial,target.fighter_id]
+		if int(_hit_counts.get(key,0))+1 < attack.max_hits_per_target: power = 2
 	if result.type == HitResult.Type.BLOCK: power = 4 if broken else 1
 	_present_contact(context.attacker, target, attack.attack_id, attack.action_id, context.attacker.activation_serial, result, overlap.get_center(), context.source_facing, power)
 	if broken:

@@ -53,7 +53,12 @@ var _local_hit_events_pending := 0
 var _last_event_epoch := -1
 var _last_event_sequence := -1
 var _last_event_tick := -1
-var reduce_impacts := false
+var reduce_impacts := false:
+	set(value):
+		reduce_impacts = value
+		if effects != null:
+			effects.reduced = value
+			effects.queue_redraw()
 var _recoil := Vector2.ZERO
 var _contact_time := 0.0
 var _contact_strength := 0
@@ -85,6 +90,7 @@ func _ready() -> void:
 	effects.name = "AttackReachEffects"
 	effects.fighter = fighter
 	effects.sprite = sprite
+	effects.reduced = reduce_impacts
 	add_child(effects)
 	move_child(effects, 0) # Cloth reach stays behind the approved body and face.
 	equipment_effects = preload("res://scripts/equipment_visual.gd").new()

@@ -1,5 +1,6 @@
 extends Node2D
-## Read-only cloth and claw trails. Hit detection remains in FighterController.
+## Read-only attack paths. Hit detection remains in FighterController.
+const Reach := preload("res://scripts/attack_reach_trail.gd")
 const ClawPaths := preload("res://scripts/claw_attack_paths.gd")
 const Sweep := preload("res://scripts/scarf_sweep_geometry.gd")
 const ScarfPaths := preload("res://scripts/scarf_attack_paths.gd")
@@ -20,6 +21,9 @@ const AIR_HAND := [Vector2(61,29),Vector2(62,32),Vector2(69,22),Vector2(71,23),V
 const SWEEP_COLLAR := [Vector2(58,84),Vector2(58,84),Vector2(58,84),Vector2(61,85),Vector2(53,84),Vector2(59,84),Vector2(60,87),Vector2(66,88),Vector2(61,86),Vector2(59,85),Vector2(57,84),Vector2(59,86),Vector2(59,85),Vector2(58,85),Vector2(58,85),Vector2(58,85)]
 const SWEEP_TIPS := [[Vector2(38,95),Vector2(68,94)],[Vector2(38,97),Vector2(80,99)],[Vector2(45,102),Vector2(37,71)],[Vector2(35,73),Vector2(95,70)],[Vector2(10,94),Vector2(112,84)],[Vector2(43,85),Vector2(90,106)],[Vector2(27,94),Vector2(90,109)],[Vector2(37,87),Vector2(39,106)],[Vector2(36,67),Vector2(94,69)],[Vector2(25,70),Vector2(94,73)],[Vector2(13,81),Vector2(107,88)],[Vector2(33,80),Vector2(91,95)],[Vector2(27,65),Vector2(104,65)],[Vector2(43,95),Vector2(81,95)],[Vector2(38,95),Vector2(70,94)],[Vector2(38,95),Vector2(70,94)]]
 var fighter: FighterController
+var reduced := false
+var _last_edge := {}
+var _cast := -1
 var sprite: AnimatedSprite2D
 # Supplied by the read-only presentation for the exact hashed artwork entry.
 var frame_anchors: Array = []
@@ -34,6 +38,11 @@ var _meshes: Array[ArrayMesh] = []
 var _streak_indices := PackedInt32Array()
 var _indexed_vertices := 0
 var _cloth_clock_ticks := -1.0
+
+func _ready() -> void:
+	# Draw range accents after the authored weapon. Geometry inspection and
+	# animation sampling alone never issue commands to the renderer.
+	draw.connect(_draw_reach)
 
 func _process(_delta: float) -> void:
 	queue_redraw()
@@ -356,6 +365,25 @@ static func claw_mesh(trace: Dictionary, halo: int) -> ArrayMesh:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	return mesh
 
+func _draw_reach() -> void:
+	if reduced or fighter == null or fighter.active_attack == null or fighter.runtime_profile == null: return
+	var attack := fighter.active_attack
+	if sprite == null or not sprite.visible or sprite.animation != attack.visual_state_id: return
+	if has_authored_claws() and not current_frame_anchors().has("claw_tip"): return
+	if _cast != fighter.activation_serial:
+		_last_edge.clear()
+		_cast = fighter.activation_serial
+	match fighter.state:
+		FighterController.State.ATTACK_STARTUP:
+			_last_edge.clear()
+			Reach.windup(self,fighter,effect_envelope().x)
+		FighterController.State.ATTACK_ACTIVE:
+			_last_edge = Reach.sample(fighter)
+			Reach.draw(self,_last_edge,attack,_attack_tick(),1.0)
+		FighterController.State.ATTACK_RECOVERY:
+			# Fade in place. Never read a later fighter position as new reach.
+			Reach.draw(self,_last_edge,attack,attack.active_ticks-1,0.6-0.15*_attack_tick())
+
 func _draw() -> void:
 	_meshes.clear()
 	_cloth_clock_ticks = -1.0
@@ -373,7 +401,7 @@ func _draw() -> void:
 	var progress := envelope.x
 	if id == "ja-hyun":
 		if attack.uses_overhead_sweep:
-			_draw_scarf_vortex()
+			if not reduced: _draw_scarf_vortex()
 			return
 		if _scarf == null: _scarf = get_node("/root/ForestArenaResources").load_texture(SCARF_TEXTURE_ID)
 		var anchors := current_frame_anchors()
@@ -400,7 +428,7 @@ func _draw() -> void:
 			var tip := Vector2(reach * sign_x, -36)
 			var extension := 0.3 + progress * 0.7 if preparing else 1.0
 			_cloth(root_point, root_point + Vector2(80*sign_x,-45), root_point.lerp(tip,extension), envelope.y, 0.85)
-	elif id == "nabi":
+	elif id == "nabi" and not reduced:
 		if has_authored_claws():
 			for trace: Dictionary in claw_afterimages(): _claw_afterimage(trace)
 			return

@@ -191,9 +191,12 @@ func resolve_event(event_id: StringName, payload: Dictionary) -> String:
 	if event_id == &"hit_resolved":
 		var result := String(payload.get("result", ""))
 		if result in ["MISS", "IMMUNE", ""]: return ""
-		if result in ["BLOCK", "PERFECT_GUARD"]: return "guard_hit"
+		if result in ["BLOCK", "PERFECT_GUARD"]:
+			# A broken guard has its own guard_break notification.
+			return "" if int(payload.get("power",1)) == 4 else "guard_hit"
 		var action := String(payload.get("action_id", ""))
 		if action == "ultimate": return "ultimate_hit"
+		if action == "attack_special" and int(payload.get("power",4)) == 2: return "hit_light"
 		if action == "attack_special" or int(payload.get("power", 1)) >= 4: return "special_hit"
 		return "hit_heavy" if action == "attack_heavy" else "hit_light"
 	if event_id == &"attack_started":

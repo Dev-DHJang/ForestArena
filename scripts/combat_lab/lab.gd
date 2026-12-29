@@ -8,6 +8,7 @@ const FighterScene := preload("res://scenes/fighters/ja_hyun_fighter.tscn")
 const Presentation := preload("res://scripts/local_fighter_presentation.gd")
 const PuppetVisual := preload("res://scripts/combat_lab/wooden_dummy.gd")
 const RULES := preload("res://assets/combat/two_fighter_combat_rules.tres")
+const Forest := preload("res://scripts/combat_lab/forest_practice.gd")
 const Roster := preload("res://scripts/combat_lab/roster.gd")
 const StudyMatch := preload("res://scripts/combat_lab/roster_match.gd")
 const SHORTCUTS := [KEY_U,KEY_I,KEY_O,KEY_H,KEY_N,KEY_M]
@@ -16,6 +17,7 @@ const PARTNERS := [&"ja-hyun", &"nabi"]
 const BEHAVIOR := ["정지", "방어", "점프", "AI"]
 const ROUTINES := ["특수", "약 연계", "강", "공중 약", "공중 강"]
 const MAX_TICKS := 60 * 180
+var forest: Forest
 var sheet: Roster
 var settings := {}
 var controls := {}
@@ -64,7 +66,17 @@ func _ready() -> void:
 	reset_session()
 	ForestArenaAudio.set_context("match")
 
+func select_forest(who: int, move: int, opponent: bool) -> void:
+	sheet = null
+	forest = Forest.new(who, move)
+	demo = opponent
+	style = Moves.Style.FLURRY
+	alternate = false
+	routine = 0
+	reset_session()
+
 func select_input(who: int, cells: int, slot: int, opponent: bool) -> void:
+	forest = null
 	sheet = Roster.new(who,cells,slot)
 	demo = opponent
 	style = int(sheet.chosen().set)-1
@@ -77,6 +89,7 @@ func shortcut(offset: int) -> void:
 		_pending_actions.append(StringName("study_%d" % (8+offset)))
 
 func _practice_gap() -> float:
+	if forest != null: return forest.gap()
 	if sheet != null: return sheet.practice_gap()
 	if demo and routine != 0: return 80
 	match style:
@@ -119,12 +132,13 @@ func reset_session(playback := false) -> void:
 	data.character_id = training.character_id
 	data.base_stats = training.stats
 	data.base_move_set = training.move_set
-	var puppet := _fighter(training, not demo, data)
+	var human_plays_puppet := demo if forest != null else not demo
+	var puppet := _fighter(training, human_plays_puppet, data)
 	puppet.set("sheet",sheet)
 	var selection := LoadoutSelection.new()
-	selection.character_id = PARTNERS[partner_index]
+	selection.character_id = Forest.IDS[forest.index] if forest != null else PARTNERS[partner_index]
 	var profile := LoadoutBuilder.build(selection, _catalog.combat).profile
-	var partner := _fighter(profile, demo, _catalog.combat.character_by_id(selection.character_id))
+	var partner := _fighter(profile, not human_plays_puppet, _catalog.combat.character_by_id(selection.character_id))
 	puppet_visual = PuppetVisual.new()
 	puppet_visual.set_index = style
 	puppet_visual.enhanced = enhanced
@@ -133,8 +147,8 @@ func reset_session(playback := false) -> void:
 	partner.add_child(partner_visual)
 	partner_visual.set_process(false)
 	sim = StudyMatch.new() if sheet != null else Controller.new()
-	sim.player = partner if demo else puppet
-	sim.training_dummy = puppet if demo else partner
+	sim.player = puppet if human_plays_puppet else partner
+	sim.training_dummy = partner if human_plays_puppet else puppet
 	sim.rules = RULES.duplicate(true)
 	sim.rules.special_cooldown_ticks = 300
 	sim.stage_data = $Stage.stage_data
@@ -143,13 +157,14 @@ func reset_session(playback := false) -> void:
 	sim.set_physics_process(false)
 	sim.configure_lab(puppet, partner, style, alternate)
 	touch.special_uses_gauge = sim.player.uses_special_gauge()
-	_bot = LocalAICommandSource.new(partner.fighter_id, 7301, {"simplified_combat":true})
+	_bot = LocalAICommandSource.new(sim.training_dummy.fighter_id, 7301, {"simplified_combat":true})
 	$Arena.baseline_flash = true
 	$Arena.play_combat_event(&"reset", {})
 	$Ranges.controller = sim
 	$Effects.setup(sim, puppet_visual, enhanced, settings.get("reduce_visual_effects",false))
+	sync_effects()
 	sim.presentation_event.connect(_event)
-	sim.impact.connect($Effects.on_impact)
+	if forest == null: sim.impact.connect($Effects.on_impact)
 	$Camera.zoom = Vector2.ONE * 1.5
 	$Camera.position = Vector2(640, 490)
 	$Camera.offset = Vector2.ZERO
@@ -157,8 +172,10 @@ func reset_session(playback := false) -> void:
 	ForestArenaAudio.set_match_paused(false)
 	_refresh()
 
-func _event(event: StringName, payload: Dictionary) -> void:
+func sync_effects() -> void:
 	partner_visual.reduce_impacts = not enhanced or $Effects.reduced
+
+func _event(event: StringName, payload: Dictionary) -> void:
 	partner_visual.play_combat_event(event, payload)
 	if not enhanced and event == &"hit_resolved" and payload.result not in ["IMMUNE","MISS"]:
 		$Arena.play_combat_event(event, payload)
@@ -168,7 +185,9 @@ func _event(event: StringName, payload: Dictionary) -> void:
 			$Effects.landing(fighter.position)
 			ForestArenaAudio.play_event(&"hit_heavy")
 			return
-	if enhanced and event == &"hit_resolved": return
+	if enhanced and event == &"hit_resolved":
+		if forest == null: return
+		$Effects.forest_contact(payload)
 	if event == &"attack_started" and payload.character_id == &"lab-dummy" and payload.action_id == &"attack_special":
 		ForestArenaAudio.play_event(&"swing_heavy")
 		return
@@ -187,6 +206,9 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE: back()
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
+		if forest != null and event.keycode in [KEY_BRACKETLEFT,KEY_BRACKETRIGHT]:
+			var direction := 1 if event.keycode == KEY_BRACKETRIGHT else -1
+			select_forest(forest.index,posmod(forest.move+direction,ROUTINES.size()),demo)
 		if sheet != null:
 			if event.keycode in SHORTCUTS: shortcut(SHORTCUTS.find(event.keycode))
 			if event.keycode in [KEY_BRACKETLEFT,KEY_BRACKETRIGHT]:
@@ -267,6 +289,9 @@ func _commands(t: int) -> Array[CombatIntent]:
 	return commands
 
 func _demo_commands(commands: Array[CombatIntent], t: int) -> void:
+	if forest != null:
+		forest.demo(commands,t,sim.partner,sim.puppet)
+		return
 	var puppet := sim.puppet
 	var dx := sim.partner.position.x - puppet.position.x
 	var dir := CombatIntent.Direction.RIGHT if dx > 0 else CombatIntent.Direction.LEFT
@@ -297,6 +322,11 @@ func _demo_commands(commands: Array[CombatIntent], t: int) -> void:
 		commands.append(CombatIntent.new(t, &"rival", action, dir, CombatIntent.Edge.PRESS, sim._context_for(puppet)))
 
 func advance() -> void:
+	# Each show is a complete, independently replayable take. No free meter in a match.
+	if forest != null and demo and not replay and sim.tick >= Forest.CYCLE and sim.partner.active_attack == null:
+		var was_stopped := stopped
+		reset_session()
+		if was_stopped: pause(true)
 	if (replay and sim.tick >= duration) or not sim.winner_id.is_empty() or sim.is_draw or sim.tick >= MAX_TICKS:
 		pause(true)
 		return
