@@ -64,3 +64,17 @@ if __name__ == '__main__':
     # template persists; the marker advertises adapter presence, not activation.
     manifest = Path('android/build/src/main/AndroidManifest.xml')
     manifest.write_text(prepare_manifest(manifest.read_text()))
+
+    # Register the optional source set before Gradle finalises application variants.
+    build = Path('android/build/build.gradle')
+    source = build.read_text()
+    anchor = '    applicationVariants.all { variant ->'
+    hook = """    if (System.getenv('FOREST_ARENA_FIREBASE_CONFIG')) {
+        project.apply from: project.file('../../tools/forest_arena/firebase_mobile/auth.gradle')
+    }
+
+"""
+    if source.count(anchor) != 1:
+        raise ValueError('지원하지 않는 Godot Android Gradle 템플릿입니다.')
+    if hook not in source:
+        build.write_text(source.replace(anchor, hook + anchor))

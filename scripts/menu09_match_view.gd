@@ -184,12 +184,14 @@ func lobby(notice: String) -> void:
 		button(item[0], app._show_premium_menu.bind(item[1], item[2]), Rect2(index * 193, 0, 182, 75), false, false, 16 if index == 0 else 18, nav)
 
 func modes() -> void:
-	heading("일반대전", "AI, 자동 매칭, 로비에서 대전 방식을 선택하세요", app._show_home)
+	heading("일반대전", "AI, 인터넷 1:1, 로비에서 대전 방식을 선택하세요" if app.cloud_menu != null else "AI, 자동 매칭, 로비에서 대전 방식을 선택하세요", app._show_home)
 	var cards := [
 		["AI", "오프라인 AI 대전을 준비해요.", app._open_local_prepare.bind(LocalMatchConfig.Mode.AI, "mode_select")],
 		["자동 매칭", "매칭 조건과 온라인 운영은 미정이에요.", func() -> void: info("자동 매칭", "자동 매칭과 시즌 운영은 준비 중입니다. 오프라인 AI 또는 같은 Wi-Fi 대전을 선택하세요.")],
 		["로비", "방 목록과 전체 초대 코드를 확인해요.", app._open_rooms_from_mode],
 	]
+	if app.cloud_menu != null:
+		cards[1] = ["인터넷 1:1", "비공개 시험 · 초대 코드로 대전해요.", app.cloud_menu.login]
 	for index: int in cards.size():
 		var card: Array = cards[index]
 		var x := 64.0 + index * 388.0
